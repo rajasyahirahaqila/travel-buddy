@@ -1116,7 +1116,7 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
     required Function(String?) onChanged,
   }) {
     return DropdownButtonFormField<String>(
-      value: value,
+      initialValue: value,
       decoration: InputDecoration(
         filled: true,
         fillColor: Colors.white,
