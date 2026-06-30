@@ -11,8 +11,8 @@ Before starting development, please follow these rules to avoid Git conflicts.
 After accepting the GitHub invitation, run:
 
 ```bash
-git clone https://github.com/rajasyahirahaqila/travelbuddy.git
-cd travelbuddy
+git clone https://github.com/rajasyahirahaqila/ITT626.git
+cd ITT626
 ```
 
 ### 2. Open the Project
