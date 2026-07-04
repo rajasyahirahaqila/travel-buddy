@@ -1,0 +1,60 @@
+<?php
+
+namespace Database\Seeders;
+
+use App\Models\User;
+use App\Models\Trip;
+use App\Models\Expense;
+use Illuminate\Database\Seeder;
+
+class TripSeeder extends Seeder
+{
+    public function run(): void
+    {
+        // 1) Create the trip members (from the Members mockup).
+        //    firstOrCreate keeps this safe to re-run — no duplicates.
+        $maya  = User::firstOrCreate(['email' => 'maya.chen@email.com'],
+            ['name' => 'Maya Chen',  'password' => 'password']);
+        $liam  = User::firstOrCreate(['email' => 'liam.park@email.com'],
+            ['name' => 'Liam Park',  'password' => 'password']);
+        $sofia = User::firstOrCreate(['email' => 'sofia.r@email.com'],
+            ['name' => 'Sofia Rossi', 'password' => 'password']);
+        $noah  = User::firstOrCreate(['email' => 'noah.kim@email.com'],
+            ['name' => 'Noah Kim',   'password' => 'password']);
+
+        // 2) Create the Bali trip, owned by Maya.
+        $trip = Trip::firstOrCreate(
+            ['trip_name' => 'Bali Getaway'],
+            [
+                'creator_id'  => $maya->id,
+                'destination' => 'Bali, Indonesia',
+                'start_date'  => '2026-06-14',
+                'end_date'    => '2026-06-22',
+                'budget'      => 4000,
+                'description' => 'Villas in Seminyak. Surf + temples + island hopping.',
+            ]
+        );
+
+        // 3) Seed the expenses from the Expenses mockup, each linked to
+        //    the trip by trip_id and to a payer by paid_by (real FKs).
+        $expenses = [
+            ['Seminyak Villa (7 nights)', 1200, 'Lodging',    $maya->id],
+            ['Round-trip Flights',         680, 'Transport',  $liam->id],
+            ['Nusa Penida Dive Trip',      240, 'Activities', $sofia->id],
+            ['Dinner — La Favela',         120, 'Food',       $noah->id],
+            ['Scooter Rental (week)',      100, 'Transport',  $maya->id],
+        ];
+
+        foreach ($expenses as [$name, $amount, $category, $payerId]) {
+            Expense::firstOrCreate(
+                ['trip_id' => $trip->id, 'expense_name' => $name],
+                [
+                    'paid_by'    => $payerId,
+                    'amount'     => $amount,
+                    'category'   => $category,
+                    'split_type' => 'Equal',
+                ]
+            );
+        }
+    }
+}

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'services/expense_service.dart';
+import 'models/expense.dart';
+import 'pages/main_navigation.dart';
 
 void main() {
   runApp(const TravelBuddyApp());
@@ -18,35 +20,9 @@ class TravelBuddyApp extends StatelessWidget {
         scaffoldBackgroundColor: const Color(0xFFF7F9FC),
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF22C58B)),
       ),
-      home: const ExpenseScreen(),
+      home: const MainNavigation(),
     );
   }
-}
-
-class Expense {
-  int? id;
-  String name;
-  String category;
-  double amount;
-  String paidBy;
-  String splitMethod;
-  int participants;
-  double perPerson;
-  String country;
-  String tripName;
-
-  Expense({
-    this.id,
-    required this.name,
-    required this.category,
-    required this.amount,
-    required this.paidBy,
-    this.splitMethod = 'Equal',
-    this.participants = 4,
-    this.perPerson = 0,
-    required this.country,
-    required this.tripName,
-  });
 }
 
 class ExpenseScreen extends StatefulWidget {

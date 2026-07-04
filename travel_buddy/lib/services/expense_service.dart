@@ -1,8 +1,9 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import 'api_config.dart';
 
 class ExpenseService {
-  static const String baseUrl = 'http://10.0.2.2:8000/api/expenses';
+  static final String baseUrl = '${ApiConfig.baseUrl}/expenses';
 
   static Future<List<dynamic>> getExpenses() async {
     final response = await http.get(Uri.parse(baseUrl));
