@@ -4,13 +4,14 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\TripController;
 use App\Http\Controllers\ItineraryController;
+use App\Http\Controllers\MemberController;
+use App\Http\Controllers\InvitationController;
 
 Route::get('/expenses', [ExpenseController::class, 'index']);
 Route::post('/expenses', [ExpenseController::class, 'store']);
 Route::get('/expenses/{id}', [ExpenseController::class, 'show']);
 Route::put('/expenses/{id}', [ExpenseController::class, 'update']);
 Route::delete('/expenses/{id}', [ExpenseController::class, 'destroy']);
-
 
 Route::get('/trips', [TripController::class, 'index']);
 Route::get('/trips/{id}', [TripController::class, 'show']);
@@ -20,3 +21,9 @@ Route::post('/itineraries', [ItineraryController::class, 'store']);
 Route::get('/itineraries/{id}', [ItineraryController::class, 'show']);
 Route::put('/itineraries/{id}', [ItineraryController::class, 'update']);
 Route::delete('/itineraries/{id}', [ItineraryController::class, 'destroy']);
+
+Route::get('/members', [MemberController::class, 'index']);
+
+Route::get('/invitations', [InvitationController::class, 'index']);
+Route::post('/invitations', [InvitationController::class, 'store']);
+Route::post('/invitations/accept', [InvitationController::class, 'accept']);

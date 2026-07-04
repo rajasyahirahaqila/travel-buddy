@@ -87,5 +87,26 @@ class TripSeeder extends Seeder
                 ]
             );
         }
+
+        // 5) Link the four users to the trip as members.
+        $members = [$maya, $liam, $sofia, $noah];
+
+        foreach ($members as $member) {
+            \App\Models\TripMember::firstOrCreate(
+                ['trip_id' => $trip->id, 'user_id' => $member->id],
+                ['joined_at' => now()],
+            );
+        }
+
+        // 6) Seed a pending invitation (Ava Patel, from the mockup).
+        \App\Models\TripInvitation::firstOrCreate(
+            ['trip_id' => $trip->id, 'invitee_email' => 'ava.patel@email.com'],
+            [
+                'invited_by' => $maya->id,
+                'token'      => \Illuminate\Support\Str::random(40),
+                'status'     => 'pending',
+                'expires_at' => now()->addDays(7),
+            ],
+        );
     }
 }

@@ -3,6 +3,7 @@ import '../../models/trip.dart';
 import '../../services/trip_service.dart';
 import '../../main.dart';
 import '../itinerary/itinerary_page.dart';
+import '../members/members_page.dart';
 
 class TripPage extends StatefulWidget {
   const TripPage({super.key});
@@ -110,9 +111,7 @@ class _TripPageState extends State<TripPage> {
             onTap: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(
-                  builder: (context) => const ExpenseScreen(),
-                ),
+                MaterialPageRoute(builder: (context) => const ExpenseScreen()),
               );
             },
           ),
@@ -124,7 +123,12 @@ class _TripPageState extends State<TripPage> {
             title: 'Members',
             subtitle: 'View travellers',
             onTap: () {
-              // TODO: navigate to Members page (your next module)
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => MembersPage(tripId: trip!.id),
+                ),
+              );
             },
           ),
         ],
@@ -135,8 +139,9 @@ class _TripPageState extends State<TripPage> {
   Widget _buildBudgetCard() {
     // Fraction of budget used (0.0–1.0). Guard against divide-by-zero
     // in case a trip has no budget set.
-    final double usedFraction =
-        trip!.budget > 0 ? (trip!.totalSpent / trip!.budget) : 0;
+    final double usedFraction = trip!.budget > 0
+        ? (trip!.totalSpent / trip!.budget)
+        : 0;
     final int usedPercent = (usedFraction * 100).round();
 
     return Container(
@@ -163,8 +168,10 @@ class _TripPageState extends State<TripPage> {
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
                   color: const Color(0xFFE7F7EF),
                   borderRadius: BorderRadius.circular(20),
@@ -194,8 +201,7 @@ class _TripPageState extends State<TripPage> {
               value: usedFraction.clamp(0.0, 1.0),
               minHeight: 10,
               backgroundColor: const Color(0xFFEFF1F5),
-              valueColor:
-                  const AlwaysStoppedAnimation(Color(0xFF5B5BD6)),
+              valueColor: const AlwaysStoppedAnimation(Color(0xFF5B5BD6)),
             ),
           ),
           const SizedBox(height: 8),
@@ -214,10 +220,7 @@ class _TripPageState extends State<TripPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            label,
-            style: const TextStyle(color: Colors.grey, fontSize: 13),
-          ),
+          Text(label, style: const TextStyle(color: Colors.grey, fontSize: 13)),
           const SizedBox(height: 4),
           Text(
             'RM ${amount.toStringAsFixed(0)}',
@@ -231,7 +234,8 @@ class _TripPageState extends State<TripPage> {
       ),
     );
   }
-Widget _navCard({
+
+  Widget _navCard({
     required IconData icon,
     required Color iconBg,
     required Color iconColor,
