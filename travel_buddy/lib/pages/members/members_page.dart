@@ -80,6 +80,41 @@ class _MembersPageState extends State<MembersPage> {
     }
   }
 
+  Future<void> _removeMember(Member member) async {
+    // Confirm before removing.
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Remove member?'),
+        content: Text('Remove ${member.name} from this trip?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    try {
+      await MemberService.removeMember(member.id);
+      await loadData(); // refresh the list
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        // Strips the "Exception: " prefix for a cleaner message.
+        SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+      );
+    }
+  }
+
   // Derives a display name from an email, e.g. 'ava.patel@x.com' -> 'Ava Patel'.
   String _nameFromEmail(String email) {
     final local = email.split('@').first;
@@ -244,6 +279,11 @@ class _MembersPageState extends State<MembersPage> {
             const Color(0xFF22C58B),
             const Color(0xFFE7F7EF),
           ),
+          if (!isOwner)
+            IconButton(
+              icon: const Icon(Icons.delete_outline, color: Colors.grey),
+              onPressed: () => _removeMember(m),
+            ),
         ],
       ),
     );

@@ -23,7 +23,9 @@ Route::put('/itineraries/{id}', [ItineraryController::class, 'update']);
 Route::delete('/itineraries/{id}', [ItineraryController::class, 'destroy']);
 
 Route::get('/members', [MemberController::class, 'index']);
+Route::delete('/members/{id}', [MemberController::class, 'destroy']);
 
 Route::get('/invitations', [InvitationController::class, 'index']);
 Route::post('/invitations', [InvitationController::class, 'store']);
 Route::post('/invitations/accept', [InvitationController::class, 'accept']);
+Route::get('/invitations/accept', [InvitationController::class, 'accept']);

@@ -8,6 +8,8 @@ use App\Models\TripInvitation;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use App\Mail\InvitationMail;
+use Illuminate\Support\Facades\Mail;
 
 class InvitationController extends Controller
 {
@@ -40,8 +42,10 @@ class InvitationController extends Controller
             'expires_at' => now()->addDays(7),
         ]);
 
-        // (Phase 5 will send an email here.)
-
+        // Send the invitation email.
+        $trip = Trip::find($request->trip_id);
+        Mail::to($invitation->invitee_email)
+            ->send(new InvitationMail($invitation, $trip->trip_name));
         return response()->json($invitation, 201);
     }
 
@@ -73,6 +77,8 @@ class InvitationController extends Controller
 
         $invitation->update(['status' => 'accepted']);
 
-        return response()->json(['message' => 'Invitation accepted']);
+        return response(
+            '<h2>Invitation accepted!</h2><p>You have joined the trip. You can close this page.</p>'
+        )->header('Content-Type', 'text/html');
     }
 }

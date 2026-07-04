@@ -56,4 +56,17 @@ class MemberService {
       throw Exception('Failed to send invitation: ${response.body}');
     }
   }
+
+  // DELETE /api/members/{id} — remove a member from the trip.
+  static Future<void> removeMember(int memberId) async {
+    final response = await http.delete(
+      Uri.parse('$membersUrl/$memberId'),
+    );
+
+    if (response.statusCode != 200) {
+      // The backend returns 403 with a message if it's the owner.
+      final body = jsonDecode(response.body);
+      throw Exception(body['message'] ?? 'Failed to remove member');
+    }
+  }
 }

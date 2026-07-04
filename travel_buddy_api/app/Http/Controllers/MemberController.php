@@ -30,4 +30,24 @@ class MemberController extends Controller
             ];
         }));
     }
+
+    // DELETE /api/members/{id} — remove a member from the trip.
+    // The trip Owner (creator) cannot be removed.
+    public function destroy($id)
+    {
+        $member = TripMember::with('trip')->findOrFail($id);
+
+        // Protect the Owner: their user_id matches the trip's creator_id.
+        if ($member->user_id === $member->trip->creator_id) {
+            return response()->json([
+                'message' => 'The trip owner cannot be removed.'
+            ], 403);
+        }
+
+        $member->delete();
+
+        return response()->json([
+            'message' => 'Member removed successfully'
+        ]);
+    }
 }
