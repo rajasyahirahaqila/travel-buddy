@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../models/trip.dart';
 import '../../services/trip_service.dart';
 import '../../main.dart';
+import '../itinerary/itinerary_page.dart';
 
 class TripPage extends StatefulWidget {
   const TripPage({super.key});
@@ -90,7 +91,12 @@ class _TripPageState extends State<TripPage> {
             title: 'Itinerary',
             subtitle: 'View activities',
             onTap: () {
-              // TODO: navigate to Itinerary page (your next module)
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => ItineraryPage(tripId: trip!.id),
+                ),
+              );
             },
           ),
 
@@ -105,15 +111,7 @@ class _TripPageState extends State<TripPage> {
               Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (context) => Scaffold(
-                    appBar: AppBar(
-                      title: const Text('Expenses'),
-                      backgroundColor: const Color(0xFFF7F9FC),
-                      foregroundColor: Colors.black,
-                      elevation: 0,
-                    ),
-                    body: const ExpenseScreen(),
-                  ),
+                  builder: (context) => const ExpenseScreen(),
                 ),
               );
             },
@@ -233,8 +231,7 @@ class _TripPageState extends State<TripPage> {
       ),
     );
   }
-
-  Widget _navCard({
+Widget _navCard({
     required IconData icon,
     required Color iconBg,
     required Color iconColor,

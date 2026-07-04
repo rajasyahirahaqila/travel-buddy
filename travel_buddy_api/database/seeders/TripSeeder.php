@@ -13,14 +13,22 @@ class TripSeeder extends Seeder
     {
         // 1) Create the trip members (from the Members mockup).
         //    firstOrCreate keeps this safe to re-run — no duplicates.
-        $maya  = User::firstOrCreate(['email' => 'maya.chen@email.com'],
-            ['name' => 'Maya Chen',  'password' => 'password']);
-        $liam  = User::firstOrCreate(['email' => 'liam.park@email.com'],
-            ['name' => 'Liam Park',  'password' => 'password']);
-        $sofia = User::firstOrCreate(['email' => 'sofia.r@email.com'],
-            ['name' => 'Sofia Rossi', 'password' => 'password']);
-        $noah  = User::firstOrCreate(['email' => 'noah.kim@email.com'],
-            ['name' => 'Noah Kim',   'password' => 'password']);
+        $maya  = User::firstOrCreate(
+            ['email' => 'maya.chen@email.com'],
+            ['name' => 'Maya Chen',  'password' => 'password']
+        );
+        $liam  = User::firstOrCreate(
+            ['email' => 'liam.park@email.com'],
+            ['name' => 'Liam Park',  'password' => 'password']
+        );
+        $sofia = User::firstOrCreate(
+            ['email' => 'sofia.r@email.com'],
+            ['name' => 'Sofia Rossi', 'password' => 'password']
+        );
+        $noah  = User::firstOrCreate(
+            ['email' => 'noah.kim@email.com'],
+            ['name' => 'Noah Kim',   'password' => 'password']
+        );
 
         // 2) Create the Bali trip, owned by Maya.
         $trip = Trip::firstOrCreate(
@@ -53,6 +61,29 @@ class TripSeeder extends Seeder
                     'amount'     => $amount,
                     'category'   => $category,
                     'split_type' => 'Equal',
+                ]
+            );
+        }
+
+        // 4) Seed itinerary activities 
+        //    all linked to the trip and created by Maya.
+        $activities = [
+            ['Arrival & Villa Check-in', '2026-06-14', '14:00', 'Seminyak Villa',        'Lodging'],
+            ['Welcome Dinner',           '2026-06-14', '19:30', 'La Favela, Seminyak',   'Food'],
+            ['Sunrise Hike',             '2026-06-15', '04:30', 'Mount Batur',           'Activities'],
+            ['Scuba Diving',             '2026-06-16', '09:00', 'Nusa Penida',           'Activities'],
+            ['Sunset Beach Club',        '2026-06-17', '16:00', 'Potato Head',           'Food'],
+        ];
+
+        foreach ($activities as [$name, $date, $time, $location, $category]) {
+            \App\Models\Itinerary::firstOrCreate(
+                ['trip_id' => $trip->id, 'activity' => $name],
+                [
+                    'created_by'    => $maya->id,
+                    'activity_date' => $date,
+                    'start_time'    => $time,
+                    'location'      => $location,
+                    'category'      => $category,
                 ]
             );
         }
