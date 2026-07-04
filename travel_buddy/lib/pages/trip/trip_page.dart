@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import '../../models/trip.dart';
 import '../../services/trip_service.dart';
-import '../../main.dart';
+import '../../utils/trip_covers.dart';
 import '../itinerary/itinerary_page.dart';
 import '../members/members_page.dart';
+import '../../main.dart'; // for ExpenseScreen
 
 class TripPage extends StatefulWidget {
-  const TripPage({super.key});
+  final int tripId;
+  const TripPage({super.key, required this.tripId});
 
   @override
   State<TripPage> createState() => _TripPageState();
@@ -25,11 +27,9 @@ class _TripPageState extends State<TripPage> {
 
   Future<void> loadTrip() async {
     try {
-      final trips = await TripService.getTrips();
-
+      final fetched = await TripService.getTrip(widget.tripId);
       setState(() {
-        // For now, show the first trip. Later we'll pass a specific trip id.
-        trip = trips.isNotEmpty ? trips.first : null;
+        trip = fetched;
         isLoading = false;
       });
     } catch (e) {
@@ -43,7 +43,6 @@ class _TripPageState extends State<TripPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Trip')),
       body: buildBody(),
     );
   }
@@ -52,7 +51,6 @@ class _TripPageState extends State<TripPage> {
     if (isLoading) {
       return const Center(child: CircularProgressIndicator());
     }
-
     if (errorMessage != null) {
       return Center(
         child: Padding(
@@ -61,87 +59,218 @@ class _TripPageState extends State<TripPage> {
         ),
       );
     }
-
     if (trip == null) {
       return const Center(child: Text('No trip found.'));
     }
 
-    // Minimal display — just proving the data arrived.
-    return Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    return ListView(
+      padding: EdgeInsets.zero,
+      children: [
+        _buildHeader(),
+        Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildStatsRow(),
+              const SizedBox(height: 20),
+              _buildBudgetCard(),
+              const SizedBox(height: 20),
+              _navCard(
+                icon: Icons.calendar_today,
+                iconBg: const Color(0xFFFFF3E0),
+                iconColor: Colors.orange,
+                title: 'Itinerary',
+                subtitle: 'View activities',
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => ItineraryPage(tripId: trip!.id),
+                    ),
+                  );
+                },
+              ),
+              const SizedBox(height: 12),
+              _navCard(
+                icon: Icons.account_balance_wallet,
+                iconBg: const Color(0xFFE7F7EF),
+                iconColor: const Color(0xFF22C58B),
+                title: 'Expenses',
+                subtitle: '${trip!.expenseCount} expenses',
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => Scaffold(
+                        appBar: AppBar(
+                          title: const Text('Expenses'),
+                          backgroundColor: const Color(0xFFF7F9FC),
+                          foregroundColor: Colors.black,
+                          elevation: 0,
+                        ),
+                        body: const ExpenseScreen(),
+                      ),
+                    ),
+                  );
+                },
+              ),
+              const SizedBox(height: 12),
+              _navCard(
+                icon: Icons.people,
+                iconBg: const Color(0xFFEDEBFF),
+                iconColor: const Color(0xFF5B5BD6),
+                title: 'Members',
+                subtitle: '${trip!.memberCount} people',
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => MembersPage(tripId: trip!.id),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildHeader() {
+    return SizedBox(
+      height: 280,
+      child: Stack(
         children: [
-          Text(
-            trip!.tripName,
-            style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
+          Positioned.fill(
+            child: Image.asset(
+              TripCovers.imageFor(trip!.cover),
+              fit: BoxFit.cover,
+            ),
           ),
-          const SizedBox(height: 8),
-          Text(
-            trip!.destination,
-            style: const TextStyle(fontSize: 16, color: Colors.grey),
-          ),
-          const SizedBox(height: 24),
-          _buildBudgetCard(),
-
-          const SizedBox(height: 20),
-          _navCard(
-            icon: Icons.calendar_today,
-            iconBg: const Color(0xFFFFF3E0),
-            iconColor: Colors.orange,
-            title: 'Itinerary',
-            subtitle: 'View activities',
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => ItineraryPage(tripId: trip!.id),
+          Positioned.fill(
+            child: Container(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.black.withValues(alpha: 0.1),
+                    Colors.black.withValues(alpha: 0.6),
+                  ],
                 ),
-              );
-            },
+              ),
+            ),
           ),
-
-          const SizedBox(height: 12),
-          _navCard(
-            icon: Icons.account_balance_wallet,
-            iconBg: const Color(0xFFE7F7EF),
-            iconColor: const Color(0xFF22C58B),
-            title: 'Expenses',
-            subtitle: '${trip!.expenseCount} expenses',
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => const ExpenseScreen()),
-              );
-            },
+          Positioned(
+            top: 50,
+            left: 16,
+            child: CircleAvatar(
+              backgroundColor: Colors.white.withValues(alpha: 0.3),
+              child: IconButton(
+                icon: const Icon(Icons.arrow_back, color: Colors.white),
+                onPressed: () => Navigator.pop(context),
+              ),
+            ),
           ),
-          const SizedBox(height: 12),
-          _navCard(
-            icon: Icons.people,
-            iconBg: const Color(0xFFEDEBFF),
-            iconColor: const Color(0xFF5B5BD6),
-            title: 'Members',
-            subtitle: 'View travellers',
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => MembersPage(tripId: trip!.id),
+          Positioned(
+            left: 20,
+            bottom: 24,
+            right: 20,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  trip!.tripName,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 32,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
-              );
-            },
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    const Icon(Icons.location_on, color: Colors.white, size: 18),
+                    const SizedBox(width: 4),
+                    Text(
+                      trip!.destination,
+                      style: const TextStyle(color: Colors.white, fontSize: 16),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ],
       ),
     );
   }
 
+  Widget _buildStatsRow() {
+    int nights = 0;
+    final start = DateTime.tryParse(trip!.startDate ?? '');
+    final end = DateTime.tryParse(trip!.endDate ?? '');
+    if (start != null && end != null) {
+      nights = end.difference(start).inDays;
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.05),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          _stat(Icons.calendar_today, _dateRange(), 'Dates'),
+          _statDivider(),
+          _stat(Icons.nightlight_round, '$nights', 'Nights'),
+          _statDivider(),
+          _stat(Icons.people, '${trip!.memberCount}', 'Members'),
+        ],
+      ),
+    );
+  }
+
+  String _dateRange() {
+    final start = trip!.startDate ?? '';
+    final end = trip!.endDate ?? '';
+    if (start.length >= 10 && end.length >= 10) {
+      return '${start.substring(5)} – ${end.substring(8)}';
+    }
+    return '$start – $end';
+  }
+
+  Widget _stat(IconData icon, String value, String label) {
+    return Expanded(
+      child: Column(
+        children: [
+          Icon(icon, color: const Color(0xFF5B5BD6), size: 22),
+          const SizedBox(height: 8),
+          Text(value,
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+          Text(label, style: const TextStyle(color: Colors.grey, fontSize: 12)),
+        ],
+      ),
+    );
+  }
+
+  Widget _statDivider() {
+    return Container(width: 1, height: 40, color: const Color(0xFFEFF1F5));
+  }
+
   Widget _buildBudgetCard() {
-    // Fraction of budget used (0.0–1.0). Guard against divide-by-zero
-    // in case a trip has no budget set.
-    final double usedFraction = trip!.budget > 0
-        ? (trip!.totalSpent / trip!.budget)
-        : 0;
+    final double usedFraction =
+        trip!.budget > 0 ? (trip!.totalSpent / trip!.budget) : 0;
     final int usedPercent = (usedFraction * 100).round();
 
     return Container(
@@ -168,10 +297,8 @@ class _TripPageState extends State<TripPage> {
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 decoration: BoxDecoration(
                   color: const Color(0xFFE7F7EF),
                   borderRadius: BorderRadius.circular(20),
@@ -201,7 +328,8 @@ class _TripPageState extends State<TripPage> {
               value: usedFraction.clamp(0.0, 1.0),
               minHeight: 10,
               backgroundColor: const Color(0xFFEFF1F5),
-              valueColor: const AlwaysStoppedAnimation(Color(0xFF5B5BD6)),
+              valueColor:
+                  const AlwaysStoppedAnimation(Color(0xFF5B5BD6)),
             ),
           ),
           const SizedBox(height: 8),
@@ -214,13 +342,15 @@ class _TripPageState extends State<TripPage> {
     );
   }
 
-  // One stat column (label on top, amount below).
   Widget _budgetStat(String label, double amount, Color amountColor) {
     return Expanded(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: const TextStyle(color: Colors.grey, fontSize: 13)),
+          Text(
+            label,
+            style: const TextStyle(color: Colors.grey, fontSize: 13),
+          ),
           const SizedBox(height: 4),
           Text(
             'RM ${amount.toStringAsFixed(0)}',

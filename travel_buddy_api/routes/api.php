@@ -15,6 +15,7 @@ Route::delete('/expenses/{id}', [ExpenseController::class, 'destroy']);
 
 Route::get('/trips', [TripController::class, 'index']);
 Route::get('/trips/{id}', [TripController::class, 'show']);
+Route::post('/trips', [TripController::class, 'store']);
 
 Route::get('/itineraries', [ItineraryController::class, 'index']);
 Route::post('/itineraries', [ItineraryController::class, 'store']);

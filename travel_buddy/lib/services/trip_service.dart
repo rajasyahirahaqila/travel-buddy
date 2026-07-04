@@ -29,4 +29,35 @@ class TripService {
 
     throw Exception('Failed to load trip: ${response.body}');
   }
+
+  // POST /api/trips — create a new trip.
+  static Future<void> createTrip({
+    required int creatorId,
+    required String tripName,
+    required String destination,
+    required String startDate,
+    required String endDate,
+    required double budget,
+    String? description,
+    required String cover,
+  }) async {
+    final response = await http.post(
+      Uri.parse(baseUrl),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'creator_id': creatorId,
+        'trip_name': tripName,
+        'destination': destination,
+        'start_date': startDate,
+        'end_date': endDate,
+        'budget': budget,
+        'description': description,
+        'cover': cover,
+      }),
+    );
+
+    if (response.statusCode != 201) {
+      throw Exception('Failed to create trip: ${response.body}');
+    }
+  }
 }

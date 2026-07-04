@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'trip/trip_page.dart';
 import '../main.dart'; // for ExpenseScreen (lives in main.dart)
+import 'trip/trips_list_page.dart';
 
 class MainNavigation extends StatefulWidget {
   const MainNavigation({super.key});
@@ -15,7 +15,7 @@ class _MainNavigationState extends State<MainNavigation> {
   // The screen shown for each tab, in the same order as the nav items below.
   final List<Widget> _pages = const [
     _ComingSoon(label: 'Home'),
-    TripPage(),
+    TripsListPage(),
     ExpenseScreen(),
     _ComingSoon(label: 'Alerts'),
     _ComingSoon(label: 'Profile'),

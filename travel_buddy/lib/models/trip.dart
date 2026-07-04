@@ -8,7 +8,9 @@ class Trip {
   final double totalSpent;
   final double remaining;
   final int expenseCount;
+  final int memberCount;
   final String? description;
+  final String cover;
 
   Trip({
     required this.id,
@@ -21,6 +23,8 @@ class Trip {
     required this.remaining,
     required this.expenseCount,
     this.description,
+    required this.cover,
+    required this.memberCount,
   });
 
   factory Trip.fromJson(Map<String, dynamic> json) {
@@ -35,6 +39,8 @@ class Trip {
       remaining: double.parse(json['remaining'].toString()),
       expenseCount: json['expense_count'] ?? 0,
       description: json['description'],
+      cover: json['cover'] ?? 'sunset',
+      memberCount: json['member_count'] ?? 0,
     );
   }
 }
