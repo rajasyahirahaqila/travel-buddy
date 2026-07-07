@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import '../main.dart'; // for ExpenseScreen (lives in main.dart)
 import 'trip/trips_list_page.dart';
+import 'expenses/expense_screen.dart';
 
 class MainNavigation extends StatefulWidget {
   const MainNavigation({super.key});
@@ -10,9 +10,8 @@ class MainNavigation extends StatefulWidget {
 }
 
 class _MainNavigationState extends State<MainNavigation> {
-  int _currentIndex = 1; // start on "Trips"
+  int _currentIndex = 1;
 
-  // The screen shown for each tab, in the same order as the nav items below.
   final List<Widget> _pages = const [
     _ComingSoon(label: 'Home'),
     TripsListPage(),
@@ -27,7 +26,11 @@ class _MainNavigationState extends State<MainNavigation> {
       body: _pages[_currentIndex],
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _currentIndex,
-        onTap: (index) => setState(() => _currentIndex = index),
+        onTap: (index) {
+          setState(() {
+            _currentIndex = index;
+          });
+        },
         type: BottomNavigationBarType.fixed,
         selectedItemColor: const Color(0xFF5B5BD6),
         unselectedItemColor: Colors.grey,
@@ -58,9 +61,9 @@ class _MainNavigationState extends State<MainNavigation> {
   }
 }
 
-// A simple placeholder for tabs your teammates will build later.
 class _ComingSoon extends StatelessWidget {
   final String label;
+
   const _ComingSoon({required this.label});
 
   @override

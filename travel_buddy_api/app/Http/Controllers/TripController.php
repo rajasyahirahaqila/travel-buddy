@@ -7,7 +7,7 @@ use Illuminate\Http\Request;
 
 class TripController extends Controller
 {
-    // GET /api/trips — list every trip with its budget summary
+    // GET /api/trips
     public function index()
     {
         $trips = Trip::with('expenses')->latest()->get();
@@ -31,10 +31,14 @@ class TripController extends Controller
         }));
     }
 
-    // GET /api/trips/{id} — one trip, same summary shape
+    // GET /api/trips/{id}
     public function show($id)
     {
-        $trip = Trip::with('expenses', 'members')->findOrFail($id);
+        $trip = Trip::with([
+            'expenses',
+            'members',
+        ])->findOrFail($id);
+
         $totalSpent = $trip->expenses->sum('amount');
 
         return response()->json([
@@ -47,12 +51,21 @@ class TripController extends Controller
             'total_spent' => $totalSpent,
             'remaining' => $trip->budget - $totalSpent,
             'expense_count' => $trip->expenses->count(),
+            'member_count' => $trip->members->count(),
             'description' => $trip->description,
             'cover' => $trip->cover,
+
+            'members' => $trip->members->map(function ($member) {
+                return [
+                    'id' => $member->id,
+                    'name' => $member->name,
+                    'email' => $member->email,
+                ];
+            })->values(),
         ]);
     }
 
-    // POST /api/trips — create a new trip.
+    // POST /api/trips
     public function store(Request $request)
     {
         $trip = Trip::create([

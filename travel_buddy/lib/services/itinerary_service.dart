@@ -9,9 +9,7 @@ class ItineraryService {
   // GET /api/itineraries?trip_id=X — activities for one trip,
   // already ordered by date then time from the backend.
   static Future<List<Activity>> getActivities(int tripId) async {
-    final response = await http.get(
-      Uri.parse('$baseUrl?trip_id=$tripId'),
-    );
+    final response = await http.get(Uri.parse('$baseUrl?trip_id=$tripId'));
 
     if (response.statusCode == 200) {
       final List<dynamic> data = jsonDecode(response.body);

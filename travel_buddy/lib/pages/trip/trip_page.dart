@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
+
 import '../../models/trip.dart';
 import '../../services/trip_service.dart';
 import '../../utils/trip_covers.dart';
+
+import '../expenses/expense_screen.dart';
 import '../itinerary/itinerary_page.dart';
 import '../members/members_page.dart';
-import '../../main.dart'; // for ExpenseScreen
 
 class TripPage extends StatefulWidget {
   final int tripId;
+
   const TripPage({super.key, required this.tripId});
 
   @override
@@ -28,11 +31,17 @@ class _TripPageState extends State<TripPage> {
   Future<void> loadTrip() async {
     try {
       final fetched = await TripService.getTrip(widget.tripId);
+
+      if (!mounted) return;
+
       setState(() {
         trip = fetched;
         isLoading = false;
+        errorMessage = null;
       });
     } catch (e) {
+      if (!mounted) return;
+
       setState(() {
         errorMessage = e.toString();
         isLoading = false;
@@ -42,15 +51,14 @@ class _TripPageState extends State<TripPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: buildBody(),
-    );
+    return Scaffold(body: buildBody());
   }
 
   Widget buildBody() {
     if (isLoading) {
       return const Center(child: CircularProgressIndicator());
     }
+
     if (errorMessage != null) {
       return Center(
         child: Padding(
@@ -59,6 +67,7 @@ class _TripPageState extends State<TripPage> {
         ),
       );
     }
+
     if (trip == null) {
       return const Center(child: Text('No trip found.'));
     }
@@ -67,15 +76,20 @@ class _TripPageState extends State<TripPage> {
       padding: EdgeInsets.zero,
       children: [
         _buildHeader(),
+
         Padding(
           padding: const EdgeInsets.all(20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _buildStatsRow(),
+
               const SizedBox(height: 20),
+
               _buildBudgetCard(),
+
               const SizedBox(height: 20),
+
               _navCard(
                 icon: Icons.calendar_today,
                 iconBg: const Color(0xFFFFF3E0),
@@ -86,12 +100,16 @@ class _TripPageState extends State<TripPage> {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (context) => ItineraryPage(tripId: trip!.id),
+                      builder: (context) {
+                        return ItineraryPage(tripId: trip!.id);
+                      },
                     ),
                   );
                 },
               ),
+
               const SizedBox(height: 12),
+
               _navCard(
                 icon: Icons.account_balance_wallet,
                 iconBg: const Color(0xFFE7F7EF),
@@ -102,20 +120,16 @@ class _TripPageState extends State<TripPage> {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (context) => Scaffold(
-                        appBar: AppBar(
-                          title: const Text('Expenses'),
-                          backgroundColor: const Color(0xFFF7F9FC),
-                          foregroundColor: Colors.black,
-                          elevation: 0,
-                        ),
-                        body: const ExpenseScreen(),
-                      ),
+                      builder: (context) {
+                        return const ExpenseScreen();
+                      },
                     ),
                   );
                 },
               ),
+
               const SizedBox(height: 12),
+
               _navCard(
                 icon: Icons.people,
                 iconBg: const Color(0xFFEDEBFF),
@@ -126,7 +140,9 @@ class _TripPageState extends State<TripPage> {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (context) => MembersPage(tripId: trip!.id),
+                      builder: (context) {
+                        return MembersPage(tripId: trip!.id);
+                      },
                     ),
                   );
                 },
@@ -149,6 +165,7 @@ class _TripPageState extends State<TripPage> {
               fit: BoxFit.cover,
             ),
           ),
+
           Positioned.fill(
             child: Container(
               decoration: BoxDecoration(
@@ -163,6 +180,7 @@ class _TripPageState extends State<TripPage> {
               ),
             ),
           ),
+
           Positioned(
             top: 50,
             left: 16,
@@ -170,10 +188,13 @@ class _TripPageState extends State<TripPage> {
               backgroundColor: Colors.white.withValues(alpha: 0.3),
               child: IconButton(
                 icon: const Icon(Icons.arrow_back, color: Colors.white),
-                onPressed: () => Navigator.pop(context),
+                onPressed: () {
+                  Navigator.pop(context);
+                },
               ),
             ),
           ),
+
           Positioned(
             left: 20,
             bottom: 24,
@@ -189,11 +210,19 @@ class _TripPageState extends State<TripPage> {
                     fontWeight: FontWeight.bold,
                   ),
                 ),
+
                 const SizedBox(height: 4),
+
                 Row(
                   children: [
-                    const Icon(Icons.location_on, color: Colors.white, size: 18),
+                    const Icon(
+                      Icons.location_on,
+                      color: Colors.white,
+                      size: 18,
+                    ),
+
                     const SizedBox(width: 4),
+
                     Text(
                       trip!.destination,
                       style: const TextStyle(color: Colors.white, fontSize: 16),
@@ -210,8 +239,11 @@ class _TripPageState extends State<TripPage> {
 
   Widget _buildStatsRow() {
     int nights = 0;
+
     final start = DateTime.tryParse(trip!.startDate ?? '');
+
     final end = DateTime.tryParse(trip!.endDate ?? '');
+
     if (start != null && end != null) {
       nights = end.difference(start).inDays;
     }
@@ -232,9 +264,13 @@ class _TripPageState extends State<TripPage> {
       child: Row(
         children: [
           _stat(Icons.calendar_today, _dateRange(), 'Dates'),
+
           _statDivider(),
+
           _stat(Icons.nightlight_round, '$nights', 'Nights'),
+
           _statDivider(),
+
           _stat(Icons.people, '${trip!.memberCount}', 'Members'),
         ],
       ),
@@ -244,9 +280,11 @@ class _TripPageState extends State<TripPage> {
   String _dateRange() {
     final start = trip!.startDate ?? '';
     final end = trip!.endDate ?? '';
+
     if (start.length >= 10 && end.length >= 10) {
       return '${start.substring(5)} – ${end.substring(8)}';
     }
+
     return '$start – $end';
   }
 
@@ -255,9 +293,14 @@ class _TripPageState extends State<TripPage> {
       child: Column(
         children: [
           Icon(icon, color: const Color(0xFF5B5BD6), size: 22),
+
           const SizedBox(height: 8),
-          Text(value,
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+
+          Text(
+            value,
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+          ),
+
           Text(label, style: const TextStyle(color: Colors.grey, fontSize: 12)),
         ],
       ),
@@ -269,8 +312,10 @@ class _TripPageState extends State<TripPage> {
   }
 
   Widget _buildBudgetCard() {
-    final double usedFraction =
-        trip!.budget > 0 ? (trip!.totalSpent / trip!.budget) : 0;
+    final double usedFraction = trip!.budget > 0
+        ? trip!.totalSpent / trip!.budget
+        : 0;
+
     final int usedPercent = (usedFraction * 100).round();
 
     return Container(
@@ -296,9 +341,12 @@ class _TripPageState extends State<TripPage> {
                 'Budget status',
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
+
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
                   color: const Color(0xFFE7F7EF),
                   borderRadius: BorderRadius.circular(20),
@@ -313,26 +361,35 @@ class _TripPageState extends State<TripPage> {
               ),
             ],
           ),
+
           const SizedBox(height: 16),
+
           Row(
             children: [
               _budgetStat('Budget', trip!.budget, Colors.black87),
+
               _budgetStat('Spent', trip!.totalSpent, const Color(0xFF5B5BD6)),
+
               _budgetStat('Left', trip!.remaining, const Color(0xFF22C58B)),
             ],
           ),
+
           const SizedBox(height: 16),
+
           ClipRRect(
             borderRadius: BorderRadius.circular(10),
             child: LinearProgressIndicator(
               value: usedFraction.clamp(0.0, 1.0),
               minHeight: 10,
               backgroundColor: const Color(0xFFEFF1F5),
-              valueColor:
-                  const AlwaysStoppedAnimation(Color(0xFF5B5BD6)),
+              valueColor: const AlwaysStoppedAnimation<Color>(
+                Color(0xFF5B5BD6),
+              ),
             ),
           ),
+
           const SizedBox(height: 8),
+
           Text(
             '$usedPercent% of budget used',
             style: const TextStyle(color: Colors.grey, fontSize: 13),
@@ -347,11 +404,10 @@ class _TripPageState extends State<TripPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            label,
-            style: const TextStyle(color: Colors.grey, fontSize: 13),
-          ),
+          Text(label, style: const TextStyle(color: Colors.grey, fontSize: 13)),
+
           const SizedBox(height: 4),
+
           Text(
             'RM ${amount.toStringAsFixed(0)}',
             style: TextStyle(
@@ -399,7 +455,9 @@ class _TripPageState extends State<TripPage> {
               ),
               child: Icon(icon, color: iconColor),
             ),
+
             const SizedBox(width: 16),
+
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -410,14 +468,18 @@ class _TripPageState extends State<TripPage> {
                     fontWeight: FontWeight.bold,
                   ),
                 ),
+
                 const SizedBox(height: 2),
+
                 Text(
                   subtitle,
                   style: const TextStyle(color: Colors.grey, fontSize: 13),
                 ),
               ],
             ),
+
             const Spacer(),
+
             const Icon(Icons.chevron_right, color: Colors.grey),
           ],
         ),

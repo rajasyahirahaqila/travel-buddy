@@ -3,7 +3,7 @@ class Member {
   final int userId;
   final String name;
   final String email;
-  final String role; // 'Owner' or 'Joined'
+  final String role;
 
   Member({
     required this.id,
@@ -15,11 +15,18 @@ class Member {
 
   factory Member.fromJson(Map<String, dynamic> json) {
     return Member(
-      id: json['id'],
-      userId: json['user_id'],
-      name: json['name'],
-      email: json['email'],
-      role: json['role'],
+      id: json['id'] ?? 0,
+
+      // Trip API returns the actual user's id as "id".
+      // Other member APIs may return "user_id".
+      userId: json['user_id'] ?? json['id'] ?? 0,
+
+      name: json['name'] ?? '',
+
+      email: json['email'] ?? '',
+
+      // Keep compatibility with the existing Members page.
+      role: json['role'] ?? 'Joined',
     );
   }
 }

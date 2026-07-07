@@ -10,9 +10,7 @@ class MemberService {
 
   // GET /api/members?trip_id=X — confirmed members of a trip.
   static Future<List<Member>> getMembers(int tripId) async {
-    final response = await http.get(
-      Uri.parse('$membersUrl?trip_id=$tripId'),
-    );
+    final response = await http.get(Uri.parse('$membersUrl?trip_id=$tripId'));
 
     if (response.statusCode == 200) {
       final List<dynamic> data = jsonDecode(response.body);
@@ -59,9 +57,7 @@ class MemberService {
 
   // DELETE /api/members/{id} — remove a member from the trip.
   static Future<void> removeMember(int memberId) async {
-    final response = await http.delete(
-      Uri.parse('$membersUrl/$memberId'),
-    );
+    final response = await http.delete(Uri.parse('$membersUrl/$memberId'));
 
     if (response.statusCode != 200) {
       // The backend returns 403 with a message if it's the owner.

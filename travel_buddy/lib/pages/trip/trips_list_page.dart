@@ -72,8 +72,8 @@ class _TripsListPageState extends State<TripsListPage> {
         child: isLoading
             ? const Center(child: CircularProgressIndicator())
             : errorMessage != null
-                ? Center(child: Text('Error: $errorMessage'))
-                : _buildContent(),
+            ? Center(child: Text('Error: $errorMessage'))
+            : _buildContent(),
       ),
     );
   }
@@ -84,11 +84,15 @@ class _TripsListPageState extends State<TripsListPage> {
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
-        const Text('My Trips',
-            style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold)),
+        const Text(
+          'My Trips',
+          style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold),
+        ),
         const SizedBox(height: 4),
-        Text('${trips.length} trips',
-            style: const TextStyle(color: Colors.grey, fontSize: 15)),
+        Text(
+          '${trips.length} trips',
+          style: const TextStyle(color: Colors.grey, fontSize: 15),
+        ),
         const SizedBox(height: 20),
         _buildFilterTabs(),
         const SizedBox(height: 20),
@@ -96,8 +100,10 @@ class _TripsListPageState extends State<TripsListPage> {
           Padding(
             padding: const EdgeInsets.only(top: 40),
             child: Center(
-              child: Text('No $_filter trips.',
-                  style: const TextStyle(color: Colors.grey)),
+              child: Text(
+                'No $_filter trips.',
+                style: const TextStyle(color: Colors.grey),
+              ),
             ),
           )
         else
@@ -143,16 +149,15 @@ class _TripsListPageState extends State<TripsListPage> {
   }
 
   Widget _buildTripCard(Trip trip) {
-    final usedFraction =
-        trip.budget > 0 ? (trip.totalSpent / trip.budget).clamp(0.0, 1.0) : 0.0;
+    final usedFraction = trip.budget > 0
+        ? (trip.totalSpent / trip.budget).clamp(0.0, 1.0)
+        : 0.0;
 
     return GestureDetector(
       onTap: () {
         Navigator.push(
           context,
-          MaterialPageRoute(
-            builder: (context) => TripPage(tripId: trip.id),
-          ),
+          MaterialPageRoute(builder: (context) => TripPage(tripId: trip.id)),
         );
       },
       child: Container(
@@ -206,19 +211,27 @@ class _TripsListPageState extends State<TripsListPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(trip.tripName,
-                            style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 22,
-                                fontWeight: FontWeight.bold)),
+                        Text(
+                          trip.tripName,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 22,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                         const SizedBox(height: 4),
                         Row(
                           children: [
-                            const Icon(Icons.location_on,
-                                color: Colors.white70, size: 16),
+                            const Icon(
+                              Icons.location_on,
+                              color: Colors.white70,
+                              size: 16,
+                            ),
                             const SizedBox(width: 4),
-                            Text(trip.destination,
-                                style: const TextStyle(color: Colors.white70)),
+                            Text(
+                              trip.destination,
+                              style: const TextStyle(color: Colors.white70),
+                            ),
                           ],
                         ),
                       ],
@@ -235,9 +248,13 @@ class _TripsListPageState extends State<TripsListPage> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text('${trip.startDate ?? ""} – ${trip.endDate ?? ""}',
-                          style:
-                              const TextStyle(color: Colors.grey, fontSize: 13)),
+                      Text(
+                        '${trip.startDate ?? ""} – ${trip.endDate ?? ""}',
+                        style: const TextStyle(
+                          color: Colors.grey,
+                          fontSize: 13,
+                        ),
+                      ),
                       Text(
                         'RM ${trip.totalSpent.toStringAsFixed(0)} / ${trip.budget.toStringAsFixed(0)}',
                         style: const TextStyle(fontWeight: FontWeight.bold),
@@ -251,8 +268,9 @@ class _TripsListPageState extends State<TripsListPage> {
                       value: usedFraction.toDouble(),
                       minHeight: 8,
                       backgroundColor: const Color(0xFFEFF1F5),
-                      valueColor:
-                          const AlwaysStoppedAnimation(Color(0xFF5B5BD6)),
+                      valueColor: const AlwaysStoppedAnimation(
+                        Color(0xFF5B5BD6),
+                      ),
                     ),
                   ),
                 ],

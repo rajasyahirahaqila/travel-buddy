@@ -3,8 +3,6 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
-use App\Models\Trip;
-use App\Models\User;
 
 class Expense extends Model
 {
@@ -26,5 +24,10 @@ class Expense extends Model
     public function payer()
     {
         return $this->belongsTo(User::class, 'paid_by');
+    }
+
+    public function splits()
+    {
+        return $this->hasMany(ExpenseSplit::class);
     }
 }

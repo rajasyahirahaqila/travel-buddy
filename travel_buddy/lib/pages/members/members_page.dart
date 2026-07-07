@@ -72,9 +72,9 @@ class _MembersPageState extends State<MembersPage> {
       await loadData(); // refresh so the new pending invite shows
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to invite: $e')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Failed to invite: $e')));
     } finally {
       if (mounted) setState(() => _isSending = false);
     }
@@ -174,15 +174,25 @@ class _MembersPageState extends State<MembersPage> {
         _buildInviteBox(),
         const SizedBox(height: 24),
         if (members.isNotEmpty) ...[
-          Text('ACCEPTED · ${members.length}',
-              style: const TextStyle(color: Colors.grey, fontWeight: FontWeight.w600)),
+          Text(
+            'ACCEPTED · ${members.length}',
+            style: const TextStyle(
+              color: Colors.grey,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
           const SizedBox(height: 12),
           ...members.map(_buildMemberTile),
         ],
         if (invitations.isNotEmpty) ...[
           const SizedBox(height: 24),
-          Text('PENDING · ${invitations.length}',
-              style: const TextStyle(color: Colors.grey, fontWeight: FontWeight.w600)),
+          Text(
+            'PENDING · ${invitations.length}',
+            style: const TextStyle(
+              color: Colors.grey,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
           const SizedBox(height: 12),
           ...invitations.map(_buildInvitationTile),
         ],
@@ -200,11 +210,15 @@ class _MembersPageState extends State<MembersPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Invite a traveler',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+          const Text(
+            'Invite a traveler',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          ),
           const SizedBox(height: 4),
-          const Text('They’ll get an email to join this trip.',
-              style: TextStyle(color: Colors.grey, fontSize: 13)),
+          const Text(
+            'They’ll get an email to join this trip.',
+            style: TextStyle(color: Colors.grey, fontSize: 13),
+          ),
           const SizedBox(height: 12),
           Row(
             children: [
@@ -238,7 +252,9 @@ class _MembersPageState extends State<MembersPage> {
                       ? const Padding(
                           padding: EdgeInsets.all(14),
                           child: CircularProgressIndicator(
-                              color: Colors.white, strokeWidth: 2),
+                            color: Colors.white,
+                            strokeWidth: 2,
+                          ),
                         )
                       : const Icon(Icons.send, color: Colors.white),
                 ),
@@ -267,10 +283,14 @@ class _MembersPageState extends State<MembersPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(m.name,
-                    style: const TextStyle(fontWeight: FontWeight.bold)),
-                Text(m.email,
-                    style: const TextStyle(color: Colors.grey, fontSize: 13)),
+                Text(
+                  m.name,
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                Text(
+                  m.email,
+                  style: const TextStyle(color: Colors.grey, fontSize: 13),
+                ),
               ],
             ),
           ),
@@ -306,10 +326,11 @@ class _MembersPageState extends State<MembersPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(name,
-                    style: const TextStyle(fontWeight: FontWeight.bold)),
-                Text(inv.inviteeEmail,
-                    style: const TextStyle(color: Colors.grey, fontSize: 13)),
+                Text(name, style: const TextStyle(fontWeight: FontWeight.bold)),
+                Text(
+                  inv.inviteeEmail,
+                  style: const TextStyle(color: Colors.grey, fontSize: 13),
+                ),
               ],
             ),
           ),
@@ -323,17 +344,27 @@ class _MembersPageState extends State<MembersPage> {
     return CircleAvatar(
       radius: 24,
       backgroundColor: _avatarColor(name),
-      child: Text(_initials(name),
-          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+      child: Text(
+        _initials(name),
+        style: const TextStyle(
+          color: Colors.white,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
     );
   }
 
   Widget _badge(String text, Color fg, Color bg) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(20)),
-      child: Text(text,
-          style: TextStyle(color: fg, fontWeight: FontWeight.w600, fontSize: 13)),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(color: fg, fontWeight: FontWeight.w600, fontSize: 13),
+      ),
     );
   }
 }

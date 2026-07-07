@@ -57,7 +57,9 @@ class _CreateTripPageState extends State<CreateTripPage> {
     if (_nameController.text.trim().isEmpty ||
         _destinationController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter a trip name and destination.')),
+        const SnackBar(
+          content: Text('Please enter a trip name and destination.'),
+        ),
       );
       return;
     }
@@ -81,9 +83,9 @@ class _CreateTripPageState extends State<CreateTripPage> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _isSaving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to create: $e')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Failed to create: $e')));
     }
   }
 
@@ -188,13 +190,18 @@ class _CreateTripPageState extends State<CreateTripPage> {
                         height: 20,
                         width: 20,
                         child: CircularProgressIndicator(
-                            color: Colors.white, strokeWidth: 2),
+                          color: Colors.white,
+                          strokeWidth: 2,
+                        ),
                       )
-                    : const Text('Create trip',
+                    : const Text(
+                        'Create trip',
                         style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold)),
+                          color: Colors.white,
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
               ),
             ),
           ],
@@ -212,30 +219,30 @@ class _CreateTripPageState extends State<CreateTripPage> {
           final selected = cover == _selectedCover;
           return GestureDetector(
             onTap: () => setState(() => _selectedCover = cover),
-            child: 
-            // The image swatch
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(14),
-                    child: Container(
-                      height: 70,
-                      decoration: BoxDecoration(
-                        border: Border.all(
-                          color: selected
-                              ? const Color(0xFF5B5BD6)
-                              : Colors.transparent,
-                          width: 3,
-                        ),
-                        borderRadius: BorderRadius.circular(14),
+            child:
+                // The image swatch
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: Container(
+                    height: 70,
+                    decoration: BoxDecoration(
+                      border: Border.all(
+                        color: selected
+                            ? const Color(0xFF5B5BD6)
+                            : Colors.transparent,
+                        width: 3,
                       ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(11),
-                        child: Image.asset(
-                          TripCovers.imageFor(cover),
-                          fit: BoxFit.cover,
-                        ),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(11),
+                      child: Image.asset(
+                        TripCovers.imageFor(cover),
+                        fit: BoxFit.cover,
                       ),
                     ),
                   ),
+                ),
           );
         }).toList(),
       ),
@@ -243,17 +250,17 @@ class _CreateTripPageState extends State<CreateTripPage> {
   }
 
   Widget _label(String text) => Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Text(text, style: const TextStyle(fontWeight: FontWeight.w600)),
-      );
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Text(text, style: const TextStyle(fontWeight: FontWeight.w600)),
+  );
 
   InputDecoration _dec(String hint) => InputDecoration(
-        hintText: hint,
-        filled: true,
-        fillColor: Colors.white,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide.none,
-        ),
-      );
+    hintText: hint,
+    filled: true,
+    fillColor: Colors.white,
+    border: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(14),
+      borderSide: BorderSide.none,
+    ),
+  );
 }

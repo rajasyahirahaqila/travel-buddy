@@ -3,7 +3,7 @@ class Activity {
   final int tripId;
   final String name;
   final String activityDate; // 'YYYY-MM-DD'
-  final String? startTime;    // 'HH:MM:SS' or null
+  final String? startTime; // 'HH:MM:SS' or null
   final String? endTime;
   final String? location;
   final String category;

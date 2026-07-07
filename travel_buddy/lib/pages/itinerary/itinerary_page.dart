@@ -83,8 +83,10 @@ class _ItineraryPageState extends State<ItineraryPage> {
       floatingActionButton: FloatingActionButton.extended(
         backgroundColor: const Color(0xFF5B5BD6),
         icon: const Icon(Icons.add, color: Colors.white),
-        label: const Text('Add Activity',
-            style: TextStyle(color: Colors.white)),
+        label: const Text(
+          'Add Activity',
+          style: TextStyle(color: Colors.white),
+        ),
         onPressed: () async {
           final saved = await Navigator.push(
             context,
@@ -138,7 +140,9 @@ class _ItineraryPageState extends State<ItineraryPage> {
                 children: [
                   Container(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 12, vertical: 6),
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
                     decoration: BoxDecoration(
                       color: const Color(0xFF1E2230),
                       borderRadius: BorderRadius.circular(20),

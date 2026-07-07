@@ -14,7 +14,7 @@ class Trip extends Model
         'end_date',
         'budget',
         'description',
-        'cover'
+        'cover',
     ];
 
     public function expenses()
@@ -29,6 +29,11 @@ class Trip extends Model
 
     public function members()
     {
-        return $this->hasMany(TripMember::class);
+        return $this->belongsToMany(
+            User::class,
+            'trip_members',
+            'trip_id',
+            'user_id'
+        );
     }
 }

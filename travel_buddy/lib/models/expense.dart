@@ -1,5 +1,8 @@
 class Expense {
   int? id;
+  int? tripId;
+  int? paidById;
+
   String name;
   String category;
   double amount;
@@ -10,33 +13,51 @@ class Expense {
   String country;
   String tripName;
 
+  List<dynamic> splits;
+
   Expense({
     this.id,
+    this.tripId,
+    this.paidById,
     required this.name,
     required this.category,
     required this.amount,
     required this.paidBy,
     this.splitMethod = 'Equal',
-    this.participants = 4,
+    this.participants = 0,
     this.perPerson = 0,
     required this.country,
     required this.tripName,
+    this.splits = const [],
   });
 
-  // Builds an Expense from one JSON object returned by the API.
-  // Mirrors the mapping your teammate already does inline in loadExpenses().
   factory Expense.fromJson(Map<String, dynamic> json) {
     return Expense(
       id: json['id'],
-      name: json['title'],
-      category: json['category'],
-      amount: double.parse(json['amount'].toString()),
-      paidBy: json['paid_by'],
+
+      tripId: json['trip_id'],
+
+      paidById: json['paid_by_id'],
+
+      name: json['title'] ?? '',
+
+      category: json['category'] ?? '',
+
+      amount: double.parse((json['amount'] ?? 0).toString()),
+
+      paidBy: json['paid_by'] ?? '',
+
       splitMethod: json['split_method'] ?? 'Equal',
-      participants: json['participants'] ?? 4,
+
+      participants: json['participants'] ?? 0,
+
       perPerson: double.parse((json['per_person'] ?? 0).toString()),
-      country: json['country'] ?? 'Indonesia',
-      tripName: json['trip_name'] ?? 'Bali Getaway',
+
+      country: json['country'] ?? '',
+
+      tripName: json['trip_name'] ?? '',
+
+      splits: json['splits'] ?? [],
     );
   }
 }
