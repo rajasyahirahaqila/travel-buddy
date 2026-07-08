@@ -6,6 +6,13 @@ use App\Http\Controllers\TripController;
 use App\Http\Controllers\ItineraryController;
 use App\Http\Controllers\MemberController;
 use App\Http\Controllers\InvitationController;
+use App\Http\Controllers\AuthController;
+
+Route::post('/register', [AuthController::class, 'register']);
+Route::post('/login', [AuthController::class, 'login']);
+Route::post('/logout', [AuthController::class, 'logout']);
+Route::get('/me', [AuthController::class, 'me']);
+Route::put('/me', [AuthController::class, 'updateMe']);
 
 Route::get('/expenses', [ExpenseController::class, 'index']);
 Route::post('/expenses', [ExpenseController::class, 'store']);
