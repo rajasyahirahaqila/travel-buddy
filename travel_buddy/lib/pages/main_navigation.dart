@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'home/home_page.dart';
 import 'trip/trips_list_page.dart';
 import 'expenses/expense_screen.dart';
+import 'alerts/alerts_page.dart';
 import 'profile/profile_page.dart';
 
 class MainNavigation extends StatefulWidget {
@@ -24,7 +25,7 @@ class _MainNavigationState extends State<MainNavigation> {
       HomePage(onNavigateToTab: _goToTab),
       const TripsListPage(),
       const ExpenseScreen(),
-      const _ComingSoon(label: 'Alerts'),
+      const AlertsPage(),
       const ProfilePage(),
     ];
 
