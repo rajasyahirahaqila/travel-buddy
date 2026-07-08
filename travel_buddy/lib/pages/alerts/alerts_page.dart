@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../models/trip.dart';
 import '../../services/trip_service.dart';
+import '../../services/invitation_service.dart';
 
 class AlertsPage extends StatefulWidget {
   const AlertsPage({super.key});
@@ -11,6 +12,7 @@ class AlertsPage extends StatefulWidget {
 
 class _AlertsPageState extends State<AlertsPage> {
   List<Trip> _trips = [];
+  List<PendingInvitation> _invitations = [];
   bool _isLoading = true;
   String? _errorMessage;
 
@@ -23,8 +25,10 @@ class _AlertsPageState extends State<AlertsPage> {
   Future<void> _loadData() async {
     try {
       final trips = await TripService.getTrips();
+      final invitations = await InvitationService.getMyInvitations();
       setState(() {
         _trips = trips;
+        _invitations = invitations;
         _isLoading = false;
       });
     } catch (e) {
@@ -32,6 +36,28 @@ class _AlertsPageState extends State<AlertsPage> {
         _errorMessage = 'Could not load alerts. Pull down to retry.';
         _isLoading = false;
       });
+    }
+  }
+
+  Future<void> _respondToInvitation(PendingInvitation invite, String action) async {
+    final success = await InvitationService.respond(invite.id, action);
+    if (!mounted) return;
+
+    if (success) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            action == 'accept'
+                ? 'Joined "${invite.tripName}"! 🎉'
+                : 'Invitation declined.',
+          ),
+        ),
+      );
+      _loadData();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Something went wrong. Try again.')),
+      );
     }
   }
 
@@ -60,7 +86,9 @@ class _AlertsPageState extends State<AlertsPage> {
   Widget build(BuildContext context) {
     final budgetWarnings = _budgetWarnings;
     final reminders = _upcomingReminders;
-    final hasAnyAlerts = budgetWarnings.isNotEmpty || reminders.isNotEmpty;
+    final hasAnyAlerts = budgetWarnings.isNotEmpty ||
+        reminders.isNotEmpty ||
+        _invitations.isNotEmpty;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF7F9FC),
@@ -95,6 +123,13 @@ class _AlertsPageState extends State<AlertsPage> {
               if (!hasAnyAlerts && _errorMessage == null)
                 _buildEmptyState(),
 
+              if (_invitations.isNotEmpty) ...[
+                _sectionTitle('Trip Invitations', Icons.mail_outline),
+                const SizedBox(height: 10),
+                ..._invitations.map(_buildInvitationCard),
+                const SizedBox(height: 20),
+              ],
+
               if (budgetWarnings.isNotEmpty) ...[
                 _sectionTitle('Budget Warnings', Icons.warning_amber_rounded),
                 const SizedBox(height: 10),
@@ -124,6 +159,91 @@ class _AlertsPageState extends State<AlertsPage> {
           style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
         ),
       ],
+    );
+  }
+
+  Widget _buildInvitationCard(PendingInvitation invite) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFD9D4F7)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.05),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEDE9FE),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(Icons.mail_outline, color: Color(0xFF5B5BD6)),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      invite.tripName,
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${invite.inviterName} invited you to join this trip',
+                      style: const TextStyle(color: Colors.grey, fontSize: 12.5),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: ElevatedButton(
+                  onPressed: () => _respondToInvitation(invite, 'accept'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF5B5BD6),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  child: const Text(
+                    'Accept',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () => _respondToInvitation(invite, 'decline'),
+                  style: OutlinedButton.styleFrom(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  child: const Text('Decline'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
