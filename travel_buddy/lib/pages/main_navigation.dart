@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'trip/trips_list_page.dart';
 import 'expenses/expense_screen.dart';
+import 'profile/profile_page.dart';
 
 class MainNavigation extends StatefulWidget {
   const MainNavigation({super.key});
@@ -17,7 +18,7 @@ class _MainNavigationState extends State<MainNavigation> {
     TripsListPage(),
     ExpenseScreen(),
     _ComingSoon(label: 'Alerts'),
-    _ComingSoon(label: 'Profile'),
+    ProfilePage(),
   ];
 
   @override

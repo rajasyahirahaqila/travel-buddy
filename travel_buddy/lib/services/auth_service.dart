@@ -94,6 +94,33 @@ class AuthService {
     return prefs.getString('auth_token');
   }
 
+  // Updates the logged-in user's profile (name, phone).
+  static Future<AppUser> updateProfile({
+    required String name,
+    String? phone,
+    int? avatarId,
+  }) async {
+    final token = await getToken();
+    final response = await http.put(
+      Uri.parse('$baseUrl/me'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({
+        'name': name,
+        'phone': phone,
+        if (avatarId != null) 'avatar_id': avatarId,
+      }),
+    );
+
+    if (response.statusCode == 200) {
+      return AppUser.fromJson(jsonDecode(response.body));
+    }
+
+    throw Exception(_extractError(response.body));
+  }
+
   static String _extractError(String body) {
     try {
       final data = jsonDecode(body);
