@@ -5,8 +5,16 @@ import '../../services/itinerary_service.dart';
 class ActivityFormPage extends StatefulWidget {
   final int tripId;
   final Activity? activity; // null = Add mode; provided = Edit mode
+  final String tripStartDate; // 'YYYY-MM-DD'
+  final String tripEndDate; // 'YYYY-MM-DD'
 
-  const ActivityFormPage({super.key, required this.tripId, this.activity});
+  const ActivityFormPage({
+    super.key,
+    required this.tripId,
+    this.activity,
+    required this.tripStartDate,
+    required this.tripEndDate,
+  });
 
   @override
   State<ActivityFormPage> createState() => _ActivityFormPageState();
@@ -16,6 +24,9 @@ class _ActivityFormPageState extends State<ActivityFormPage> {
   final _nameController = TextEditingController();
   final _locationController = TextEditingController();
   final _notesController = TextEditingController();
+
+  late final DateTime _tripStart;
+  late final DateTime _tripEnd;
 
   DateTime _selectedDate = DateTime(2026, 6, 14);
   TimeOfDay _selectedTime = const TimeOfDay(hour: 8, minute: 0);
@@ -33,6 +44,13 @@ class _ActivityFormPageState extends State<ActivityFormPage> {
   @override
   void initState() {
     super.initState();
+
+    // Trip date range — activities must fall within this window.
+    _tripStart = _parseDate(widget.tripStartDate);
+    _tripEnd = _parseDate(widget.tripEndDate);
+    _selectedDate =
+        _tripStart; // default new activities to the trip's first day
+
     // If an activity was passed in, we're editing — pre-fill everything.
     final a = widget.activity;
     if (a != null) {
@@ -77,6 +95,13 @@ class _ActivityFormPageState extends State<ActivityFormPage> {
     return '${d.year}-$m-$day';
   }
 
+  // Parse 'YYYY-MM-DD' into a DateTime; falls back to today if malformed.
+  DateTime _parseDate(String s) {
+    final p = s.split('-');
+    if (p.length != 3) return DateTime.now();
+    return DateTime(int.parse(p[0]), int.parse(p[1]), int.parse(p[2]));
+  }
+
   // Turns TimeOfDay -> 'HH:MM' for the API.
   String _formatTime(TimeOfDay t) {
     final h = t.hour.toString().padLeft(2, '0');
@@ -85,11 +110,17 @@ class _ActivityFormPageState extends State<ActivityFormPage> {
   }
 
   Future<void> _pickDate() async {
+    // Make sure the initial date sits inside the allowed range,
+    // otherwise showDatePicker throws.
+    DateTime initial = _selectedDate;
+    if (initial.isBefore(_tripStart)) initial = _tripStart;
+    if (initial.isAfter(_tripEnd)) initial = _tripEnd;
+
     final picked = await showDatePicker(
       context: context,
-      initialDate: _selectedDate,
-      firstDate: DateTime(2020),
-      lastDate: DateTime(2030),
+      initialDate: initial,
+      firstDate: _tripStart, // can't pick before the trip starts
+      lastDate: _tripEnd, // can't pick after the trip ends
     );
     if (picked != null) setState(() => _selectedDate = picked);
   }
@@ -159,8 +190,6 @@ class _ActivityFormPageState extends State<ActivityFormPage> {
 
   @override
   Widget build(BuildContext context) {
-    final isEditing = widget.activity != null;
-
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.activity == null ? 'Add Activity' : 'Edit Activity'),

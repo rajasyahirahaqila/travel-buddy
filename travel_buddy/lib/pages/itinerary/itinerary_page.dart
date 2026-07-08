@@ -5,7 +5,15 @@ import 'activity_form_page.dart';
 
 class ItineraryPage extends StatefulWidget {
   final int tripId;
-  const ItineraryPage({super.key, required this.tripId});
+  final String tripStartDate; // 'YYYY-MM-DD'
+  final String tripEndDate; // 'YYYY-MM-DD'
+
+  const ItineraryPage({
+    super.key,
+    required this.tripId,
+    required this.tripStartDate,
+    required this.tripEndDate,
+  });
 
   @override
   State<ItineraryPage> createState() => _ItineraryPageState();
@@ -91,7 +99,11 @@ class _ItineraryPageState extends State<ItineraryPage> {
           final saved = await Navigator.push(
             context,
             MaterialPageRoute(
-              builder: (context) => ActivityFormPage(tripId: widget.tripId),
+              builder: (context) => ActivityFormPage(
+                tripId: widget.tripId,
+                tripStartDate: widget.tripStartDate,
+                tripEndDate: widget.tripEndDate,
+              ),
             ),
           );
           // If the form saved something, reload the timeline.
@@ -180,6 +192,8 @@ class _ItineraryPageState extends State<ItineraryPage> {
                         builder: (context) => ActivityFormPage(
                           tripId: widget.tripId,
                           activity: a, // pass the activity = Edit mode
+                          tripStartDate: widget.tripStartDate,
+                          tripEndDate: widget.tripEndDate,
                         ),
                       ),
                     );

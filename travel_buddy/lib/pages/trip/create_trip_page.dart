@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import '../../models/trip.dart';
 import '../../services/trip_service.dart';
 import '../../utils/trip_covers.dart';
 
 class CreateTripPage extends StatefulWidget {
-  const CreateTripPage({super.key});
+  final Trip? trip; // null = Create mode; provided = Edit mode
+
+  const CreateTripPage({super.key, this.trip});
 
   @override
   State<CreateTripPage> createState() => _CreateTripPageState();
@@ -19,6 +22,25 @@ class _CreateTripPageState extends State<CreateTripPage> {
   DateTime _endDate = DateTime(2026, 6, 22);
   String _selectedCover = 'sunset';
   bool _isSaving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // If a trip was passed in, we're editing — pre-fill everything.
+    final t = widget.trip;
+    if (t != null) {
+      _nameController.text = t.tripName;
+      _destinationController.text = t.destination;
+      _budgetController.text = t.budget.toStringAsFixed(0);
+      _notesController.text = t.description ?? '';
+      _selectedCover = t.cover;
+
+      final start = DateTime.tryParse(t.startDate ?? '');
+      if (start != null) _startDate = start;
+      final end = DateTime.tryParse(t.endDate ?? '');
+      if (end != null) _endDate = end;
+    }
+  }
 
   @override
   void dispose() {
@@ -46,6 +68,8 @@ class _CreateTripPageState extends State<CreateTripPage> {
       setState(() {
         if (isStart) {
           _startDate = picked;
+          // Keep end on/after start so the range stays valid.
+          if (_endDate.isBefore(_startDate)) _endDate = _startDate;
         } else {
           _endDate = picked;
         }
@@ -64,36 +88,63 @@ class _CreateTripPageState extends State<CreateTripPage> {
       return;
     }
 
+    // End date must not be before start date.
+    if (_endDate.isBefore(_startDate)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('End date must be on or after the start date.')),
+      );
+      return;
+    }
+
     setState(() => _isSaving = true);
     try {
-      await TripService.createTrip(
-        creatorId: 1, // TODO: logged-in user when auth exists (Maya=1)
-        tripName: _nameController.text.trim(),
-        destination: _destinationController.text.trim(),
-        startDate: _formatDate(_startDate),
-        endDate: _formatDate(_endDate),
-        budget: double.tryParse(_budgetController.text.trim()) ?? 0,
-        description: _notesController.text.trim().isEmpty
-            ? null
-            : _notesController.text.trim(),
-        cover: _selectedCover,
-      );
+      if (widget.trip == null) {
+        // CREATE mode
+        await TripService.createTrip(
+          creatorId: 1, // TODO: logged-in user when auth exists (Maya=1)
+          tripName: _nameController.text.trim(),
+          destination: _destinationController.text.trim(),
+          startDate: _formatDate(_startDate),
+          endDate: _formatDate(_endDate),
+          budget: double.tryParse(_budgetController.text.trim()) ?? 0,
+          description: _notesController.text.trim().isEmpty
+              ? null
+              : _notesController.text.trim(),
+          cover: _selectedCover,
+        );
+      } else {
+        // EDIT mode
+        await TripService.updateTrip(
+          id: widget.trip!.id,
+          tripName: _nameController.text.trim(),
+          destination: _destinationController.text.trim(),
+          startDate: _formatDate(_startDate),
+          endDate: _formatDate(_endDate),
+          budget: double.tryParse(_budgetController.text.trim()) ?? 0,
+          description: _notesController.text.trim().isEmpty
+              ? null
+              : _notesController.text.trim(),
+          cover: _selectedCover,
+        );
+      }
       if (!mounted) return;
-      Navigator.pop(context, true); // true = created, list should refresh
+      Navigator.pop(context, true); // true = saved, list/page should refresh
     } catch (e) {
       if (!mounted) return;
       setState(() => _isSaving = false);
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('Failed to create: $e')));
+      ).showSnackBar(SnackBar(content: Text('Failed to save: $e')));
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final isEditing = widget.trip != null;
+
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Create Trip'),
+        title: Text(isEditing ? 'Edit Trip' : 'Create Trip'),
         backgroundColor: const Color(0xFFF7F9FC),
         foregroundColor: Colors.black,
         elevation: 0,
@@ -194,9 +245,9 @@ class _CreateTripPageState extends State<CreateTripPage> {
                           strokeWidth: 2,
                         ),
                       )
-                    : const Text(
-                        'Create trip',
-                        style: TextStyle(
+                    : Text(
+                        isEditing ? 'Save changes' : 'Create trip',
+                        style: const TextStyle(
                           color: Colors.white,
                           fontSize: 16,
                           fontWeight: FontWeight.bold,

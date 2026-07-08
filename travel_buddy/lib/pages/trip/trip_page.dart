@@ -7,6 +7,7 @@ import '../../utils/trip_covers.dart';
 import '../expenses/expense_screen.dart';
 import '../itinerary/itinerary_page.dart';
 import '../members/members_page.dart';
+import 'create_trip_page.dart';
 
 class TripPage extends StatefulWidget {
   final int tripId;
@@ -46,6 +47,53 @@ class _TripPageState extends State<TripPage> {
         errorMessage = e.toString();
         isLoading = false;
       });
+    }
+  }
+
+  Future<void> _editTrip() async {
+    final saved = await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => CreateTripPage(trip: trip), // pass trip = Edit mode
+      ),
+    );
+    if (saved == true) loadTrip(); // refresh the page with updated data
+  }
+
+  Future<void> _deleteTrip() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete trip?'),
+        content: const Text(
+          'This will permanently delete this trip along with all its '
+          'expenses, members, and itinerary activities. This cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    try {
+      await TripService.deleteTrip(trip!.id);
+      if (!mounted) return;
+      Navigator.pop(context, true); // leave the trip page; list should refresh
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Failed to delete: $e')));
     }
   }
 
@@ -101,7 +149,11 @@ class _TripPageState extends State<TripPage> {
                     context,
                     MaterialPageRoute(
                       builder: (context) {
-                        return ItineraryPage(tripId: trip!.id);
+                        return ItineraryPage(
+                          tripId: trip!.id,
+                          tripStartDate: trip!.startDate ?? '',
+                          tripEndDate: trip!.endDate ?? '',
+                        );
                       },
                     ),
                   );
@@ -184,14 +236,37 @@ class _TripPageState extends State<TripPage> {
           Positioned(
             top: 50,
             left: 16,
-            child: CircleAvatar(
-              backgroundColor: Colors.white.withValues(alpha: 0.3),
-              child: IconButton(
-                icon: const Icon(Icons.arrow_back, color: Colors.white),
-                onPressed: () {
-                  Navigator.pop(context);
-                },
-              ),
+            right: 16,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                CircleAvatar(
+                  backgroundColor: Colors.white.withValues(alpha: 0.3),
+                  child: IconButton(
+                    icon: const Icon(Icons.arrow_back, color: Colors.white),
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                ),
+                Row(
+                  children: [
+                    CircleAvatar(
+                      backgroundColor: Colors.white.withValues(alpha: 0.3),
+                      child: IconButton(
+                        icon: const Icon(Icons.edit, color: Colors.white),
+                        onPressed: _editTrip,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    CircleAvatar(
+                      backgroundColor: Colors.white.withValues(alpha: 0.3),
+                      child: IconButton(
+                        icon: const Icon(Icons.delete, color: Colors.white),
+                        onPressed: _deleteTrip,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
 

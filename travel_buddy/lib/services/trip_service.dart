@@ -60,4 +60,44 @@ class TripService {
       throw Exception('Failed to create trip: ${response.body}');
     }
   }
+
+  // PUT /api/trips/{id} — update an existing trip.
+  static Future<void> updateTrip({
+    required int id,
+    required String tripName,
+    required String destination,
+    required String startDate,
+    required String endDate,
+    required double budget,
+    String? description,
+    required String cover,
+  }) async {
+    final response = await http.put(
+      Uri.parse('$baseUrl/$id'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'trip_name': tripName,
+        'destination': destination,
+        'start_date': startDate,
+        'end_date': endDate,
+        'budget': budget,
+        'description': description,
+        'cover': cover,
+      }),
+    );
+
+    if (response.statusCode != 200) {
+      throw Exception('Failed to update trip: ${response.body}');
+    }
+  }
+
+  // DELETE /api/trips/{id} — remove a trip (cascades to its expenses,
+  // members, itinerary, and invitations on the backend).
+  static Future<void> deleteTrip(int id) async {
+    final response = await http.delete(Uri.parse('$baseUrl/$id'));
+
+    if (response.statusCode != 200) {
+      throw Exception('Failed to delete trip: ${response.body}');
+    }
+  }
 }

@@ -154,11 +154,14 @@ class _TripsListPageState extends State<TripsListPage> {
         : 0.0;
 
     return GestureDetector(
-      onTap: () {
-        Navigator.push(
+      onTap: () async {
+        final changed = await Navigator.push(
           context,
           MaterialPageRoute(builder: (context) => TripPage(tripId: trip.id)),
         );
+        if (changed == true) {
+          loadTrips();
+        }
       },
       child: Container(
         margin: const EdgeInsets.only(bottom: 20),
