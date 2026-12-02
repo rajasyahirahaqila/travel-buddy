@@ -1,1 +1,13 @@
-﻿database/.idea/
+database/.idea/
+
+# Secrets: never commit (ITT632 spec rule 6)
+.env
+.env.*
+!.env.example
+*serviceAccount*.json
+*service-account*.json
+*-firebase-adminsdk-*.json
+
+# Node API
+api/node_modules/
+.DS_Store
