@@ -31,7 +31,7 @@ class InvitationService {
 
   // Pending invitations for the logged-in user.
   static Future<List<PendingInvitation>> getMyInvitations() async {
-    final token = await AuthService.getToken();
+    final token = await AuthService.getIdToken();
     final response = await http.get(
       Uri.parse('$baseUrl/invitations/mine'),
       headers: {'Authorization': 'Bearer $token'},
@@ -46,7 +46,7 @@ class InvitationService {
 
   // Accept or decline an invitation. action must be 'accept' or 'decline'.
   static Future<bool> respond(int invitationId, String action) async {
-    final token = await AuthService.getToken();
+    final token = await AuthService.getIdToken();
     final response = await http.post(
       Uri.parse('$baseUrl/invitations/respond'),
       headers: {

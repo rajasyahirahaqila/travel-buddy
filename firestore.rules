@@ -1,0 +1,69 @@
+rules_version = '2';
+
+// Travel Buddy security rules (ITT632 change spec, section 5.3).
+// The Travel Buddy API uses the Admin SDK, which bypasses these rules; the
+// app can never write expenses, invitations, rates or the API-only trip
+// fields directly.
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    function trip(tripId) { return get(/databases/$(db)/documents/trips/$(tripId)).data; }
+    function isMember(tripId) { return signedIn() && request.auth.uid in trip(tripId).memberIds; }
+    function isOwner(tripId) { return signedIn() && request.auth.uid == trip(tripId).createdBy; }
+    function apiOnlyFields() {
+      return ['totalSpentCents', 'percentUsed', 'alert80Sent', 'alert100Sent'];
+    }
+
+    match /users/{uid} {
+      allow read, create, update: if signedIn() && request.auth.uid == uid;
+
+      match /alerts/{alertId} {
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow update: if signedIn() && request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead']);
+      }
+    }
+
+    match /trips/{tripId} {
+      allow read: if signedIn() && request.auth.uid in resource.data.memberIds;
+
+      allow create: if signedIn()
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.memberIds == [request.auth.uid]
+        && request.resource.data.totalSpentCents == 0
+        && request.resource.data.alert80Sent == false
+        && request.resource.data.alert100Sent == false;
+
+      // Addition to the spec: the base currency is locked once money has
+      // been spent (spec section 9, "cannot be changed after the first expense").
+      allow update: if signedIn() && request.auth.uid == resource.data.createdBy
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(apiOnlyFields())
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['baseCurrency'])
+            || resource.data.totalSpentCents == 0);
+
+      allow delete: if signedIn() && request.auth.uid == resource.data.createdBy;
+
+      match /members/{uid} {
+        allow read: if isMember(tripId);
+        allow create: if signedIn() && uid == request.auth.uid
+          && getAfter(/databases/$(db)/documents/trips/$(tripId)).data.createdBy == request.auth.uid;
+        allow delete: if isOwner(tripId) && uid != request.auth.uid;
+      }
+
+      match /itinerary/{id} { allow read, write: if isMember(tripId); }
+
+      match /expenses/{id} {
+        allow read: if isMember(tripId);
+        allow write: if false;
+      }
+    }
+
+    match /invitations/{id} {
+      allow read: if signedIn() && (request.auth.token.email == resource.data.inviteEmail
+                                    || request.auth.uid == resource.data.invitedBy);
+      allow write: if false;
+    }
+
+    match /rates/{id} { allow read, write: if false; }
+  }
+}

@@ -32,8 +32,8 @@ class _SignupPageState extends State<SignupPage> {
             : _phoneController.text.trim(),
       );
 
-      // Signup also logs you in behind the scenes (saves a token), but we
-      // don't want that — clear it so the person has to log in manually.
+      // Firebase signs the new account in straight away, but we keep the
+      // existing flow: sign out so the person logs in manually.
       await AuthService.logout();
 
       if (!mounted) return;

@@ -1,131 +1,165 @@
-import 'dart:convert';
-import 'package:http/http.dart' as http;
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import '../models/user.dart';
-import 'api_config.dart';
 
+// Accounts use Firebase Authentication (email + password). Each account also
+// has a profile document at users/{uid} in Cloud Firestore.
 class AuthService {
-  static final String baseUrl = ApiConfig.baseUrl;
+  static final FirebaseAuth _auth = FirebaseAuth.instance;
+  static final FirebaseFirestore _db = FirebaseFirestore.instance;
 
-  // Registers a new account, saves the login token, returns the user.
+  static DocumentReference<Map<String, dynamic>> _userDoc(String uid) =>
+      _db.collection('users').doc(uid);
+
+  // Emits the signed-in Firebase user, or null after logout.
+  static Stream<User?> authStateChanges() => _auth.authStateChanges();
+
+  static User? get firebaseUser => _auth.currentUser;
+
+  static String? get currentUid => _auth.currentUser?.uid;
+
+  // Creates the account and its users/{uid} profile.
   static Future<AppUser> register({
     required String name,
     required String email,
     required String password,
     String? phone,
   }) async {
-    final response = await http.post(
-      Uri.parse('$baseUrl/register'),
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({
+    if (name.isEmpty) throw Exception('Please enter your name.');
+    try {
+      final cred = await _auth.createUserWithEmailAndPassword(
+        email: email.trim(),
+        password: password,
+      );
+      final user = cred.user!;
+      // The display name goes into the ID token, which the API reads.
+      await user.updateDisplayName(name);
+
+      final normalisedEmail = email.trim().toLowerCase();
+      await _userDoc(user.uid).set({
         'name': name,
-        'email': email,
-        'password': password,
-        'phone': phone,
-      }),
-    );
+        'email': normalisedEmail,
+        'phone': phone ?? '',
+        'avatarId': 0,
+        'avatarUrl': '',
+        'createdAt': FieldValue.serverTimestamp(),
+      });
 
-    if (response.statusCode == 201) {
-      final data = jsonDecode(response.body);
-      await _saveToken(data['token']);
-      return AppUser.fromJson(data['user']);
+      return AppUser(
+        id: user.uid,
+        name: name,
+        email: normalisedEmail,
+        phone: phone,
+      );
+    } on FirebaseAuthException catch (e) {
+      throw Exception(friendlyAuthError(e));
     }
-
-    throw Exception(_extractError(response.body));
   }
 
-  // Logs in, saves the login token, returns the user.
-  static Future<AppUser> login({
+  static Future<void> login({
     required String email,
     required String password,
   }) async {
-    final response = await http.post(
-      Uri.parse('$baseUrl/login'),
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({'email': email, 'password': password}),
-    );
-
-    if (response.statusCode == 200) {
-      final data = jsonDecode(response.body);
-      await _saveToken(data['token']);
-      return AppUser.fromJson(data['user']);
-    }
-
-    throw Exception(_extractError(response.body));
-  }
-
-  // Logs out: tells the server to forget the token, and clears it locally.
-  static Future<void> logout() async {
-    final token = await getToken();
-    if (token != null) {
-      await http.post(
-        Uri.parse('$baseUrl/logout'),
-        headers: {'Authorization': 'Bearer $token'},
+    try {
+      await _auth.signInWithEmailAndPassword(
+        email: email.trim(),
+        password: password,
       );
+    } on FirebaseAuthException catch (e) {
+      throw Exception(friendlyAuthError(e));
     }
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('auth_token');
   }
 
-  // Fetches the currently logged-in user using the saved token.
-  // Returns null if not logged in (or token expired).
+  static Future<void> logout() => _auth.signOut();
+
+  // The signed-in user's profile, or null when logged out.
+  // Creates the profile document if it is missing (e.g. an account made
+  // in the Firebase console).
   static Future<AppUser?> getCurrentUser() async {
-    final token = await getToken();
-    if (token == null) return null;
+    final user = _auth.currentUser;
+    if (user == null) return null;
 
-    final response = await http.get(
-      Uri.parse('$baseUrl/me'),
-      headers: {'Authorization': 'Bearer $token'},
-    );
+    final doc = await _userDoc(user.uid).get();
+    if (doc.exists) return AppUser.fromFirestore(doc);
 
-    if (response.statusCode == 200) {
-      return AppUser.fromJson(jsonDecode(response.body));
-    }
-    return null;
+    final email = (user.email ?? '').toLowerCase();
+    final name = user.displayName?.isNotEmpty == true
+        ? user.displayName!
+        : email.split('@').first;
+    await _userDoc(user.uid).set({
+      'name': name,
+      'email': email,
+      'phone': '',
+      'avatarId': 0,
+      'avatarUrl': '',
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+    return AppUser(id: user.uid, name: name, email: email);
   }
 
-  static Future<void> _saveToken(String token) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('auth_token', token);
+  // Live profile updates for the signed-in user.
+  static Stream<AppUser?> currentUserStream() {
+    final uid = currentUid;
+    if (uid == null) return Stream.value(null);
+    return _userDoc(uid).snapshots().map(
+          (doc) => doc.exists ? AppUser.fromFirestore(doc) : null,
+        );
   }
 
-  static Future<String?> getToken() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getString('auth_token');
-  }
-
-  // Updates the logged-in user's profile (name, phone).
+  // Updates name, phone and avatar in users/{uid}.
   static Future<AppUser> updateProfile({
     required String name,
     String? phone,
     int? avatarId,
+    String? avatarUrl,
   }) async {
-    final token = await getToken();
-    final response = await http.put(
-      Uri.parse('$baseUrl/me'),
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer $token',
-      },
-      body: jsonEncode({
-        'name': name,
-        'phone': phone,
-        if (avatarId != null) 'avatar_id': avatarId,
-      }),
-    );
+    final user = _auth.currentUser;
+    if (user == null) throw Exception('Please log in again.');
+    if (name.isEmpty) throw Exception('Name cannot be empty.');
 
-    if (response.statusCode == 200) {
-      return AppUser.fromJson(jsonDecode(response.body));
-    }
+    await _userDoc(user.uid).update({
+      'name': name,
+      'phone': phone ?? '',
+      'avatarId': ?avatarId,
+      'avatarUrl': ?avatarUrl,
+    });
+    if (user.displayName != name) await user.updateDisplayName(name);
 
-    throw Exception(_extractError(response.body));
+    return AppUser.fromFirestore(await _userDoc(user.uid).get());
   }
 
-  static String _extractError(String body) {
-    try {
-      final data = jsonDecode(body);
-      if (data['message'] != null) return data['message'];
-    } catch (_) {}
-    return 'Something went wrong. Please try again.';
+  // Firebase ID token for the Travel Buddy API.
+  static Future<String> getIdToken() async {
+    final user = _auth.currentUser;
+    if (user == null) throw Exception('Please log in again.');
+    final token = await user.getIdToken();
+    if (token == null) throw Exception('Please log in again.');
+    return token;
+  }
+
+  static String friendlyAuthError(FirebaseAuthException e) {
+    switch (e.code) {
+      case 'invalid-credential':
+      case 'wrong-password':
+      case 'user-not-found':
+      case 'INVALID_LOGIN_CREDENTIALS':
+        return 'Incorrect email or password.';
+      case 'email-already-in-use':
+        return 'An account already exists for that email. Try logging in.';
+      case 'weak-password':
+        return 'Password is too weak. Use at least 6 characters.';
+      case 'invalid-email':
+        return 'Please enter a valid email address.';
+      case 'missing-password':
+        return 'Please enter your password.';
+      case 'user-disabled':
+        return 'This account has been disabled.';
+      case 'too-many-requests':
+        return 'Too many attempts. Please wait a moment and try again.';
+      case 'network-request-failed':
+        return 'No internet connection. Please check your network.';
+      default:
+        return e.message ?? 'Something went wrong. Please try again.';
+    }
   }
 }

@@ -1,9 +1,14 @@
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'firebase_options.dart';
 import 'pages/main_navigation.dart';
 import 'pages/auth/login_page.dart';
 import 'services/auth_service.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   runApp(const TravelBuddyApp());
 }
 
@@ -25,15 +30,15 @@ class TravelBuddyApp extends StatelessWidget {
   }
 }
 
-// Checks whether a user is already logged in (saved token) and shows
-// either the main app or the login screen accordingly.
+// Shows the main app while a Firebase user is signed in, and the login
+// screen otherwise. Login and logout switch screens automatically.
 class AuthGate extends StatelessWidget {
   const AuthGate({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder(
-      future: AuthService.getCurrentUser(),
+    return StreamBuilder<User?>(
+      stream: AuthService.authStateChanges(),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Scaffold(
@@ -42,8 +47,10 @@ class AuthGate extends StatelessWidget {
           );
         }
 
-        if (snapshot.data != null) {
-          return const MainNavigation();
+        final user = snapshot.data;
+        if (user != null) {
+          // Keyed by UID so switching accounts rebuilds every screen.
+          return MainNavigation(key: ValueKey(user.uid));
         }
 
         return const LoginPage();

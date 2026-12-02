@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import '../../models/user.dart';
 import '../../services/auth_service.dart';
 import '../../utils/avatars.dart';
-import '../auth/login_page.dart';
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
@@ -29,7 +28,13 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Future<void> _loadUser() async {
-    final user = await AuthService.getCurrentUser();
+    AppUser? user;
+    try {
+      user = await AuthService.getCurrentUser();
+    } catch (_) {
+      user = null;
+    }
+    if (!mounted) return;
     setState(() {
       _user = user;
       _nameController.text = user?.name ?? '';
@@ -162,13 +167,11 @@ class _ProfilePageState extends State<ProfilePage> {
     );
 
     if (confirmed == true) {
-      await AuthService.logout();
+      // Close any open screens; AuthGate (main.dart) then shows the login
+      // screen, and every Firestore listener is disposed with the old screens.
       if (!mounted) return;
-      Navigator.pushAndRemoveUntil(
-        context,
-        MaterialPageRoute(builder: (context) => const LoginPage()),
-            (route) => false,
-      );
+      Navigator.of(context).popUntil((route) => route.isFirst);
+      await AuthService.logout();
     }
   }
 

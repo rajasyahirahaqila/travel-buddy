@@ -1,9 +1,13 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+// A Travel Buddy account, stored in Firestore at users/{uid}.
 class AppUser {
-  final int id;
+  final String id; // Firebase Auth UID
   final String name;
   final String email;
   final String? phone;
-  final int avatarId;
+  final int avatarId; // 1-8 = bundled avatar, 0 = none
+  final String? avatarUrl; // uploaded photo (Cloudinary), optional
 
   AppUser({
     required this.id,
@@ -11,25 +15,20 @@ class AppUser {
     required this.email,
     this.phone,
     this.avatarId = 0,
+    this.avatarUrl,
   });
 
-  factory AppUser.fromJson(Map<String, dynamic> json) {
+  factory AppUser.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
+    final data = doc.data() ?? {};
     return AppUser(
-      id: json['id'],
-      name: json['name'] ?? '',
-      email: json['email'] ?? '',
-      phone: json['phone'],
-      avatarId: json['avatar_id'] ?? 0,
+      id: doc.id,
+      name: data['name'] ?? '',
+      email: data['email'] ?? '',
+      phone: data['phone'],
+      avatarId: (data['avatarId'] as num?)?.toInt() ?? 0,
+      avatarUrl: (data['avatarUrl'] as String?)?.isNotEmpty == true
+          ? data['avatarUrl']
+          : null,
     );
-  }
-
-  Map<String, dynamic> toJson() {
-    return {
-      'id': id,
-      'name': name,
-      'email': email,
-      'phone': phone,
-      'avatar_id': avatarId,
-    };
   }
 }
