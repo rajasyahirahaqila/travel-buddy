@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../../models/expense.dart';
 import '../../models/trip.dart';
+import '../../services/auth_service.dart';
+import '../../services/expense_service.dart';
 import '../../services/trip_service.dart';
-import '../../utils/trip_covers.dart';
+import '../../utils/money.dart';
+import '../../widgets/trip_cover_image.dart';
 
 import '../expenses/expense_screen.dart';
 import '../itinerary/itinerary_page.dart';
@@ -10,7 +14,7 @@ import '../members/members_page.dart';
 import 'create_trip_page.dart';
 
 class TripPage extends StatefulWidget {
-  final int tripId;
+  final String tripId;
 
   const TripPage({super.key, required this.tripId});
 
@@ -19,45 +23,23 @@ class TripPage extends StatefulWidget {
 }
 
 class _TripPageState extends State<TripPage> {
+  // Live trip document and its expenses (for the count).
+  late final Stream<Trip?> _tripStream = TripService.streamTrip(widget.tripId);
+  late final Stream<List<Expense>> _expensesStream =
+      ExpenseService.streamExpenses(widget.tripId);
   Trip? trip;
-  bool isLoading = true;
-  String? errorMessage;
+  bool _deleting = false;
 
-  @override
-  void initState() {
-    super.initState();
-    loadTrip();
-  }
-
-  Future<void> loadTrip() async {
-    try {
-      final fetched = await TripService.getTrip(widget.tripId);
-
-      if (!mounted) return;
-
-      setState(() {
-        trip = fetched;
-        isLoading = false;
-        errorMessage = null;
-      });
-    } catch (e) {
-      if (!mounted) return;
-
-      setState(() {
-        errorMessage = e.toString();
-        isLoading = false;
-      });
-    }
-  }
+  bool get _isOwner => trip?.isOwner(AuthService.currentUid) ?? false;
 
   Future<void> _editTrip() async {
-    final saved = await Navigator.push(
+    await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) => CreateTripPage(trip: trip), // pass trip = Edit mode
       ),
     );
-    if (saved == true) loadTrip(); // refresh the page with updated data
+    // No reload needed: the trip stream updates the page.
   }
 
   Future<void> _deleteTrip() async {
@@ -85,12 +67,14 @@ class _TripPageState extends State<TripPage> {
 
     if (confirmed != true) return;
 
+    setState(() => _deleting = true);
     try {
       await TripService.deleteTrip(trip!.id);
       if (!mounted) return;
-      Navigator.pop(context, true); // leave the trip page; list should refresh
+      Navigator.pop(context, true); // leave the trip page
     } catch (e) {
       if (!mounted) return;
+      setState(() => _deleting = false);
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text('Failed to delete: $e')));
@@ -99,25 +83,42 @@ class _TripPageState extends State<TripPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(body: buildBody());
+    return Scaffold(
+      body: StreamBuilder<Trip?>(
+        stream: _tripStream,
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text('Error: ${snapshot.error}'),
+              ),
+            );
+          }
+          if (snapshot.connectionState == ConnectionState.waiting || _deleting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          trip = snapshot.data;
+          return buildBody();
+        },
+      ),
+    );
   }
 
   Widget buildBody() {
-    if (isLoading) {
-      return const Center(child: CircularProgressIndicator());
-    }
-
-    if (errorMessage != null) {
+    if (trip == null) {
       return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Text('Error: $errorMessage'),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('This trip is no longer available.'),
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Go back'),
+            ),
+          ],
         ),
       );
-    }
-
-    if (trip == null) {
-      return const Center(child: Text('No trip found.'));
     }
 
     return ListView(
@@ -162,20 +163,26 @@ class _TripPageState extends State<TripPage> {
 
               const SizedBox(height: 12),
 
-              _navCard(
-                icon: Icons.account_balance_wallet,
-                iconBg: const Color(0xFFE7F7EF),
-                iconColor: const Color(0xFF22C58B),
-                title: 'Expenses',
-                subtitle: '${trip!.expenseCount} expenses',
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) {
-                        return const ExpenseScreen();
-                      },
-                    ),
+              StreamBuilder<List<Expense>>(
+                stream: _expensesStream,
+                builder: (context, snap) {
+                  final count = snap.data?.length;
+                  return _navCard(
+                    icon: Icons.account_balance_wallet,
+                    iconBg: const Color(0xFFE7F7EF),
+                    iconColor: const Color(0xFF22C58B),
+                    title: 'Expenses',
+                    subtitle: count == null ? 'View expenses' : '$count expenses',
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) {
+                            return ExpenseScreen(initialTripId: trip!.id);
+                          },
+                        ),
+                      );
+                    },
                   );
                 },
               ),
@@ -193,7 +200,7 @@ class _TripPageState extends State<TripPage> {
                     context,
                     MaterialPageRoute(
                       builder: (context) {
-                        return MembersPage(tripId: trip!.id);
+                        return MembersPage(tripId: trip!.id, ownerId: trip!.createdBy);
                       },
                     ),
                   );
@@ -212,10 +219,7 @@ class _TripPageState extends State<TripPage> {
       child: Stack(
         children: [
           Positioned.fill(
-            child: Image.asset(
-              TripCovers.imageFor(trip!.cover),
-              fit: BoxFit.cover,
-            ),
+            child: TripCoverImage(trip: trip!),
           ),
 
           Positioned.fill(
@@ -247,7 +251,7 @@ class _TripPageState extends State<TripPage> {
                     onPressed: () => Navigator.pop(context),
                   ),
                 ),
-                Row(
+                if (_isOwner) Row(
                   children: [
                     CircleAvatar(
                       backgroundColor: Colors.white.withValues(alpha: 0.3),
@@ -387,11 +391,15 @@ class _TripPageState extends State<TripPage> {
   }
 
   Widget _buildBudgetCard() {
-    final double usedFraction = trip!.budget > 0
-        ? trip!.totalSpent / trip!.budget
-        : 0;
+    // Calculated on the device so an edited budget shows correctly at once.
+    final double usedFraction = trip!.usedFraction;
+    final int usedPercent = trip!.usedPercent;
 
-    final int usedPercent = (usedFraction * 100).round();
+    final (statusText, statusFg, statusBg) = usedFraction >= 1
+        ? ('! Over budget', Colors.red, const Color(0xFFFDECEC))
+        : usedFraction >= 0.8
+            ? ('! Near limit', const Color(0xFFB8860B), const Color(0xFFFFF3D6))
+            : ('✓ On track', const Color(0xFF22C58B), const Color(0xFFE7F7EF));
 
     return Container(
       padding: const EdgeInsets.all(20),
@@ -423,13 +431,13 @@ class _TripPageState extends State<TripPage> {
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFE7F7EF),
+                  color: statusBg,
                   borderRadius: BorderRadius.circular(20),
                 ),
-                child: const Text(
-                  '✓ On track',
+                child: Text(
+                  statusText,
                   style: TextStyle(
-                    color: Color(0xFF22C58B),
+                    color: statusFg,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -441,11 +449,11 @@ class _TripPageState extends State<TripPage> {
 
           Row(
             children: [
-              _budgetStat('Budget', trip!.budget, Colors.black87),
+              _budgetStat('Budget', trip!.budgetCents, Colors.black87),
 
-              _budgetStat('Spent', trip!.totalSpent, const Color(0xFF5B5BD6)),
+              _budgetStat('Spent', trip!.totalSpentCents, const Color(0xFF5B5BD6)),
 
-              _budgetStat('Left', trip!.remaining, const Color(0xFF22C58B)),
+              _budgetStat('Left', trip!.remainingCents, const Color(0xFF22C58B)),
             ],
           ),
 
@@ -474,7 +482,7 @@ class _TripPageState extends State<TripPage> {
     );
   }
 
-  Widget _budgetStat(String label, double amount, Color amountColor) {
+  Widget _budgetStat(String label, int cents, Color amountColor) {
     return Expanded(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -484,7 +492,7 @@ class _TripPageState extends State<TripPage> {
           const SizedBox(height: 4),
 
           Text(
-            'RM ${amount.toStringAsFixed(0)}',
+            formatMoney(cents, trip!.baseCurrency, decimals: false),
             style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.bold,

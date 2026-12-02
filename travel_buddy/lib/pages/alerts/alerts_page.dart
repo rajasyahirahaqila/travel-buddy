@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../models/trip.dart';
 import '../../services/trip_service.dart';
+import '../../utils/money.dart';
 import '../../services/invitation_service.dart';
 
 class AlertsPage extends StatefulWidget {
@@ -24,14 +25,16 @@ class _AlertsPageState extends State<AlertsPage> {
 
   Future<void> _loadData() async {
     try {
-      final trips = await TripService.getTrips();
+      final trips = await TripService.streamMyTrips().first;
       final invitations = await InvitationService.getMyInvitations();
+      if (!mounted) return;
       setState(() {
         _trips = trips;
         _invitations = invitations;
         _isLoading = false;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _errorMessage = 'Could not load alerts. Pull down to retry.';
         _isLoading = false;
@@ -64,9 +67,7 @@ class _AlertsPageState extends State<AlertsPage> {
   // Trips where spending has passed 80% of budget.
   List<Trip> get _budgetWarnings {
     return _trips.where((trip) {
-      if (trip.budget <= 0) return false;
-      final ratio = trip.totalSpent / trip.budget;
-      return ratio >= 0.8;
+      return trip.budgetCents > 0 && trip.usedFraction >= 0.8;
     }).toList();
   }
 
@@ -248,7 +249,7 @@ class _AlertsPageState extends State<AlertsPage> {
   }
 
   Widget _buildBudgetWarningCard(Trip trip) {
-    final percent = ((trip.totalSpent / trip.budget) * 100).round();
+    final percent = trip.usedPercent;
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
@@ -288,7 +289,7 @@ class _AlertsPageState extends State<AlertsPage> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '$percent% of budget used (RM ${trip.totalSpent.toStringAsFixed(0)} / RM ${trip.budget.toStringAsFixed(0)})',
+                  '$percent% of budget used (${formatMoney(trip.totalSpentCents, trip.baseCurrency, decimals: false)} / ${formatMoney(trip.budgetCents, trip.baseCurrency, decimals: false)})',
                   style: const TextStyle(color: Colors.grey, fontSize: 12.5),
                 ),
               ],

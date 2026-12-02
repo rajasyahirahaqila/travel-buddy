@@ -1,427 +1,288 @@
 import 'package:flutter/material.dart';
 
 import '../../models/expense.dart';
+import '../../models/member.dart';
 import '../../models/trip.dart';
+import '../../services/api_client.dart';
 import '../../services/expense_service.dart';
+import '../../services/member_service.dart';
 import '../../services/trip_service.dart';
+import '../../utils/money.dart';
 import 'add_edit_expense_screen.dart';
 import 'expense_detail_screen.dart';
 
+// Wallet: budget summary and live expense list for one trip at a time.
 class ExpenseScreen extends StatefulWidget {
-  const ExpenseScreen({super.key});
+  // Trip to show first (when opened from a trip page).
+  final String? initialTripId;
+
+  const ExpenseScreen({super.key, this.initialTripId});
 
   @override
   State<ExpenseScreen> createState() => _ExpenseScreenState();
 }
 
 class _ExpenseScreenState extends State<ExpenseScreen> {
-  List<Expense> expenses = [];
+  late final Stream<List<Trip>> _tripsStream = TripService.streamMyTrips();
+
+  // One live stream per trip, created once and reused across rebuilds.
+  final Map<String, Stream<List<Expense>>> _expenseStreams = {};
+  final Map<String, Stream<List<Member>>> _memberStreams = {};
+
   List<Trip> trips = [];
+  String? selectedTripId;
 
-  Trip? selectedTrip;
-
-  bool isLoading = true;
-
-  List<Expense> get filteredExpenses {
-    if (selectedTrip == null) {
-      return [];
+  Trip? get selectedTrip {
+    for (final t in trips) {
+      if (t.id == selectedTripId) return t;
     }
-
-    return expenses
-        .where((expense) => expense.tripId == selectedTrip!.id)
-        .toList();
+    return null;
   }
 
-  double get totalBudget {
-    return selectedTrip?.budget ?? 0;
-  }
+  Stream<List<Expense>> _expensesFor(String tripId) =>
+      _expenseStreams.putIfAbsent(tripId, () => ExpenseService.streamExpenses(tripId));
 
-  double get totalSpent {
-    return filteredExpenses.fold(0, (sum, expense) => sum + expense.amount);
-  }
-
-  double get remainingBudget {
-    return totalBudget - totalSpent;
-  }
-
-  int get budgetUsed {
-    if (totalBudget <= 0) {
-      return 0;
-    }
-
-    return ((totalSpent / totalBudget) * 100).round();
-  }
-
-  double get budgetProgress {
-    if (totalBudget <= 0) {
-      return 0;
-    }
-
-    final progress = totalSpent / totalBudget;
-
-    return progress.clamp(0.0, 1.0);
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    loadData();
-  }
-
-  Future<void> loadData() async {
-    try {
-      final loadedTrips = await TripService.getTrips();
-      final loadedExpenses = await ExpenseService.getExpenses();
-
-      if (!mounted) {
-        return;
-      }
-
-      setState(() {
-        trips = loadedTrips;
-        expenses = loadedExpenses;
-
-        if (trips.isNotEmpty) {
-          if (selectedTrip != null) {
-            selectedTrip = trips.firstWhere(
-              (trip) => trip.id == selectedTrip!.id,
-              orElse: () => trips.first,
-            );
-          } else {
-            selectedTrip = trips.first;
-          }
-        } else {
-          selectedTrip = null;
-        }
-
-        isLoading = false;
-      });
-    } catch (e) {
-      if (!mounted) {
-        return;
-      }
-
-      setState(() {
-        isLoading = false;
-      });
-
-      showMessage('Failed to load expenses: $e');
-    }
-  }
-
-  Future<void> addExpense(Expense expense) async {
-    if (expense.tripId == null || expense.paidById == null) {
-      showMessage('Trip or payer information is missing.');
-
-      return;
-    }
-
-    try {
-      await ExpenseService.addExpense(
-        tripId: expense.tripId!,
-        title: expense.name,
-        category: expense.category,
-        amount: expense.amount,
-        paidById: expense.paidById!,
-        splitMethod: expense.splitMethod,
-        splits: expense.splitMethod == 'Custom'
-            ? expense.splits
-                  .map<Map<String, dynamic>>(
-                    (split) => Map<String, dynamic>.from(split),
-                  )
-                  .toList()
-            : null,
-      );
-
-      if (!mounted) {
-        return;
-      }
-
-      final selectedTripId = expense.tripId;
-
-      await loadData();
-
-      if (!mounted) {
-        return;
-      }
-
-      if (selectedTripId != null && trips.isNotEmpty) {
-        setState(() {
-          selectedTrip = trips.firstWhere(
-            (trip) => trip.id == selectedTripId,
-            orElse: () => trips.first,
-          );
-        });
-      }
-
-      showMessage('Expense added successfully.');
-    } catch (e) {
-      if (!mounted) {
-        return;
-      }
-
-      showMessage('Failed to add expense: $e');
-    }
-  }
-
-  Future<void> updateExpense(Expense oldExpense, Expense updatedExpense) async {
-    if (oldExpense.id == null) {
-      return;
-    }
-
-    if (updatedExpense.tripId == null || updatedExpense.paidById == null) {
-      showMessage('Trip or payer information is missing.');
-
-      return;
-    }
-
-    try {
-      await ExpenseService.updateExpense(
-        id: oldExpense.id!,
-        tripId: updatedExpense.tripId!,
-        title: updatedExpense.name,
-        category: updatedExpense.category,
-        amount: updatedExpense.amount,
-        paidById: updatedExpense.paidById!,
-        splitMethod: updatedExpense.splitMethod,
-        splits: updatedExpense.splitMethod == 'Custom'
-            ? updatedExpense.splits
-                  .map<Map<String, dynamic>>(
-                    (split) => Map<String, dynamic>.from(split),
-                  )
-                  .toList()
-            : null,
-      );
-
-      if (!mounted) {
-        return;
-      }
-
-      final selectedTripId = updatedExpense.tripId;
-
-      await loadData();
-
-      if (!mounted) {
-        return;
-      }
-
-      if (selectedTripId != null && trips.isNotEmpty) {
-        setState(() {
-          selectedTrip = trips.firstWhere(
-            (trip) => trip.id == selectedTripId,
-            orElse: () => trips.first,
-          );
-        });
-      }
-
-      showMessage('Expense updated successfully.');
-    } catch (e) {
-      if (!mounted) {
-        return;
-      }
-
-      showMessage('Failed to update expense: $e');
-    }
-  }
-
-  Future<void> deleteExpense(Expense expense) async {
-    if (expense.id == null) {
-      return;
-    }
-
-    try {
-      await ExpenseService.deleteExpense(expense.id!);
-
-      await loadData();
-
-      if (!mounted) {
-        return;
-      }
-
-      showMessage('Expense deleted successfully.');
-    } catch (e) {
-      if (!mounted) {
-        return;
-      }
-
-      showMessage('Failed to delete expense: $e');
-    }
-  }
+  Stream<List<Member>> _membersFor(String tripId) =>
+      _memberStreams.putIfAbsent(tripId, () => MemberService.streamMembers(tripId));
 
   void showMessage(String message) {
-    if (!mounted) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  // Shows the budget alert returned by the API, if this change created one.
+  void showBudgetResult(BudgetResult result, String doneMessage) {
+    final trip = selectedTrip;
+    if (result.alertCreated == null || trip == null) {
+      showMessage(doneMessage);
       return;
     }
+    final over = result.alertCreated == 'budget_100';
+    final text = over
+        ? '${trip.name} is over budget: '
+            '${formatMoney(result.totalSpentCents, trip.baseCurrency)} of '
+            '${formatMoney(result.budgetCents, trip.baseCurrency)}'
+        : '${trip.name}: ${result.percentUsed.round()}% of the budget has been used';
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: over ? Colors.red.shade700 : const Color(0xFFB8860B),
+        content: Row(
+          children: [
+            const Icon(Icons.warning_amber_rounded, color: Colors.white),
+            const SizedBox(width: 10),
+            Expanded(child: Text(text)),
+          ],
+        ),
+        duration: const Duration(seconds: 5),
+      ),
+    );
+  }
 
-    ScaffoldMessenger.of(
+  Future<void> openAddExpenseScreen() async {
+    final trip = selectedTrip;
+    if (trip == null) return;
+
+    final result = await Navigator.push<BudgetResult>(
       context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+      MaterialPageRoute(builder: (_) => AddEditExpenseScreen(defaultTripId: trip.id)),
+    );
+    if (!mounted || result == null) return;
+    showBudgetResult(result, 'Expense added successfully.');
+  }
+
+  Future<void> openExpenseDetails(Expense expense, Map<String, String> names) async {
+    final trip = selectedTrip;
+    if (trip == null) return;
+
+    final action = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ExpenseDetailScreen(expense: expense, trip: trip, memberNames: names),
+      ),
+    );
+    if (!mounted) return;
+
+    if (action == 'edit') {
+      final result = await Navigator.push<BudgetResult>(
+        context,
+        MaterialPageRoute(builder: (_) => AddEditExpenseScreen(expense: expense)),
+      );
+      if (!mounted || result == null) return;
+      showBudgetResult(result, 'Expense updated successfully.');
+    }
+
+    if (action == 'delete') {
+      try {
+        await ExpenseService.deleteExpense(expense.tripId, expense.id);
+        showMessage('Expense deleted successfully.');
+      } on ApiException catch (e) {
+        showMessage(e.message);
+      } catch (e) {
+        showMessage('Failed to delete expense: $e');
+      }
+    }
   }
 
   IconData getCategoryIcon(String category) {
-    if (category == 'Lodging') {
-      return Icons.hotel;
-    }
-
-    if (category == 'Food') {
-      return Icons.restaurant;
-    }
-
-    if (category == 'Transport') {
-      return Icons.flight;
-    }
-
-    if (category == 'Activities') {
-      return Icons.confirmation_number;
-    }
-
+    if (category == 'Lodging') return Icons.hotel;
+    if (category == 'Food') return Icons.restaurant;
+    if (category == 'Transport') return Icons.flight;
+    if (category == 'Activities') return Icons.confirmation_number;
     return Icons.shopping_bag;
   }
 
   Color getCategoryColor(String category) {
-    if (category == 'Lodging') {
-      return Colors.blue;
-    }
-
-    if (category == 'Food') {
-      return Colors.orange;
-    }
-
-    if (category == 'Transport') {
-      return Colors.green;
-    }
-
-    if (category == 'Activities') {
-      return Colors.purple;
-    }
-
+    if (category == 'Lodging') return Colors.blue;
+    if (category == 'Food') return Colors.orange;
+    if (category == 'Transport') return Colors.green;
+    if (category == 'Activities') return Colors.purple;
     return Colors.pink;
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
-        child: isLoading
-            ? const Center(child: CircularProgressIndicator())
-            : trips.isEmpty
-            ? const Center(child: Text('No trips found.'))
-            : buildExpensePage(),
-      ),
-      floatingActionButton: trips.isEmpty
-          ? null
-          : FloatingActionButton.extended(
-              backgroundColor: const Color(0xFF6D5DF6),
-              onPressed: openAddExpenseScreen,
-              icon: const Icon(Icons.add, color: Colors.white),
-              label: const Text(
-                'Add Expense',
-                style: TextStyle(color: Colors.white),
-              ),
-            ),
+    return StreamBuilder<List<Trip>>(
+      stream: _tripsStream,
+      builder: (context, snapshot) {
+        if (snapshot.hasData) {
+          trips = snapshot.data!;
+          if (selectedTrip == null && trips.isNotEmpty) {
+            selectedTripId = trips.any((t) => t.id == widget.initialTripId)
+                ? widget.initialTripId
+                : trips.first.id;
+          }
+        }
+
+        return Scaffold(
+          // Opened from a trip page: show a back button.
+          appBar: widget.initialTripId == null
+              ? null
+              : AppBar(
+                  backgroundColor: const Color(0xFFF7F9FC),
+                  foregroundColor: Colors.black,
+                  elevation: 0,
+                ),
+          body: SafeArea(
+            child: snapshot.hasError
+                ? Center(child: Text('Failed to load trips: ${snapshot.error}'))
+                : !snapshot.hasData
+                    ? const Center(child: CircularProgressIndicator())
+                    : trips.isEmpty
+                        ? const Center(child: Text('No trips found.'))
+                        : buildExpensePage(selectedTrip!),
+          ),
+          floatingActionButton: trips.isEmpty
+              ? null
+              : FloatingActionButton.extended(
+                  backgroundColor: const Color(0xFF6D5DF6),
+                  onPressed: openAddExpenseScreen,
+                  icon: const Icon(Icons.add, color: Colors.white),
+                  label: const Text('Add Expense', style: TextStyle(color: Colors.white)),
+                ),
+        );
+      },
     );
   }
 
-  Widget buildExpensePage() {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(20),
-      child: Center(
-        child: Container(
-          constraints: const BoxConstraints(maxWidth: 430),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Expenses',
-                style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold),
-              ),
-
-              const SizedBox(height: 8),
-
-              buildTripDropdown(),
-
-              const SizedBox(height: 18),
-
-              buildBudgetCard(),
-
-              const SizedBox(height: 22),
-
-              Row(
-                children: [
-                  Expanded(
-                    child: summaryBox(
-                      'Spent',
-                      'RM ${totalSpent.toStringAsFixed(0)}',
-                      Icons.payments,
-                      const Color(0xFFEFF6FF),
-                      const Color(0xFF2563EB),
-                    ),
-                  ),
-
-                  const SizedBox(width: 12),
-
-                  Expanded(
-                    child: summaryBox(
-                      'Total Budget',
-                      'RM ${totalBudget.toStringAsFixed(0)}',
-                      Icons.account_balance_wallet,
-                      const Color(0xFFE8FFF4),
-                      const Color(0xFF10B981),
-                    ),
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 24),
-
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    'Recent Expenses',
-                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-                  ),
-                  Text(
-                    '${filteredExpenses.length} total',
-                    style: const TextStyle(color: Color(0xFF6D5DF6)),
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 12),
-
-              if (filteredExpenses.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.all(30),
-                  child: Center(
-                    child: Text(
-                      'No expenses for this trip yet',
-                      style: TextStyle(color: Colors.grey),
-                    ),
+  Widget buildExpensePage(Trip trip) {
+    return StreamBuilder<List<Member>>(
+      stream: _membersFor(trip.id),
+      builder: (context, memberSnap) {
+        final names = {for (final m in memberSnap.data ?? const <Member>[]) m.id: m.name};
+        return StreamBuilder<List<Expense>>(
+          stream: _expensesFor(trip.id),
+          builder: (context, expenseSnap) {
+            final expenses = expenseSnap.data ?? const <Expense>[];
+            return SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: Center(
+                child: Container(
+                  constraints: const BoxConstraints(maxWidth: 430),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Expenses',
+                        style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(height: 8),
+                      buildTripDropdown(),
+                      const SizedBox(height: 18),
+                      buildBudgetCard(trip),
+                      const SizedBox(height: 22),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: summaryBox(
+                              'Spent',
+                              formatMoney(trip.totalSpentCents, trip.baseCurrency, decimals: false),
+                              Icons.payments,
+                              const Color(0xFFEFF6FF),
+                              const Color(0xFF2563EB),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: summaryBox(
+                              'Total Budget',
+                              formatMoney(trip.budgetCents, trip.baseCurrency, decimals: false),
+                              Icons.account_balance_wallet,
+                              const Color(0xFFE8FFF4),
+                              const Color(0xFF10B981),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 24),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'Recent Expenses',
+                            style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+                          ),
+                          Text(
+                            '${expenses.length} total',
+                            style: const TextStyle(color: Color(0xFF6D5DF6)),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      if (expenseSnap.hasError)
+                        Padding(
+                          padding: const EdgeInsets.all(30),
+                          child: Text('Failed to load expenses: ${expenseSnap.error}'),
+                        )
+                      else if (!expenseSnap.hasData)
+                        const Padding(
+                          padding: EdgeInsets.all(30),
+                          child: Center(child: CircularProgressIndicator()),
+                        )
+                      else if (expenses.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.all(30),
+                          child: Center(
+                            child: Text(
+                              'No expenses for this trip yet',
+                              style: TextStyle(color: Colors.grey),
+                            ),
+                          ),
+                        ),
+                      ...expenses.map(
+                        (expense) => GestureDetector(
+                          onTap: () => openExpenseDetails(expense, names),
+                          child: expenseCard(expense, trip, names),
+                        ),
+                      ),
+                      const SizedBox(height: 80),
+                    ],
                   ),
                 ),
-
-              ListView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: filteredExpenses.length,
-                itemBuilder: (context, index) {
-                  final expense = filteredExpenses[index];
-
-                  return GestureDetector(
-                    onTap: () {
-                      openExpenseDetails(expense);
-                    },
-                    child: expenseCard(expense),
-                  );
-                },
               ),
-
-              const SizedBox(height: 80),
-            ],
-          ),
-        ),
-      ),
+            );
+          },
+        );
+      },
     );
   }
 
@@ -433,30 +294,24 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
         borderRadius: BorderRadius.circular(14),
       ),
       child: DropdownButtonHideUnderline(
-        child: DropdownButton<int>(
-          value: selectedTrip?.id,
+        child: DropdownButton<String>(
+          value: selectedTripId,
           isExpanded: true,
-          items: trips.map((trip) {
-            return DropdownMenuItem<int>(
-              value: trip.id,
-              child: Text('${trip.destination} - ${trip.tripName}'),
-            );
-          }).toList(),
+          items: trips
+              .map((trip) => DropdownMenuItem<String>(
+                    value: trip.id,
+                    child: Text('${trip.destination} - ${trip.tripName}'),
+                  ))
+              .toList(),
           onChanged: (tripId) {
-            if (tripId == null) {
-              return;
-            }
-
-            setState(() {
-              selectedTrip = trips.firstWhere((trip) => trip.id == tripId);
-            });
+            if (tripId != null) setState(() => selectedTripId = tripId);
           },
         ),
       ),
     );
   }
 
-  Widget buildBudgetCard() {
+  Widget buildBudgetCard(Trip trip) {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -470,40 +325,20 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  selectedTrip?.tripName ?? '',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 21,
-                    fontWeight: FontWeight.bold,
-                  ),
+                  trip.tripName,
+                  style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.bold),
                 ),
-
                 const SizedBox(height: 6),
-
-                Text(
-                  selectedTrip?.destination ?? '',
-                  style: const TextStyle(color: Colors.white70),
-                ),
-
+                Text(trip.destination, style: const TextStyle(color: Colors.white70)),
                 const SizedBox(height: 18),
-
                 Text(
-                  'RM ${remainingBudget.toStringAsFixed(0)} left',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 24,
-                    fontWeight: FontWeight.bold,
-                  ),
+                  '${formatMoney(trip.remainingCents, trip.baseCurrency, decimals: false)} left',
+                  style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold),
                 ),
-
-                const Text(
-                  'remaining budget',
-                  style: TextStyle(color: Colors.white70),
-                ),
+                const Text('remaining budget', style: TextStyle(color: Colors.white70)),
               ],
             ),
           ),
-
           Stack(
             alignment: Alignment.center,
             children: [
@@ -511,19 +346,16 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
                 width: 95,
                 height: 95,
                 child: CircularProgressIndicator(
-                  value: budgetProgress,
+                  // totalSpentCents / budgetCents, calculated on the device.
+                  value: trip.usedFraction.clamp(0.0, 1.0),
                   strokeWidth: 12,
                   backgroundColor: Colors.white24,
-                  color: Colors.white,
+                  color: trip.usedFraction >= 1 ? Colors.redAccent : Colors.white,
                 ),
               ),
-
               Text(
-                '$budgetUsed%',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                ),
+                '${trip.usedPercent}%',
+                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
               ),
             ],
           ),
@@ -532,66 +364,7 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
     );
   }
 
-  Future<void> openAddExpenseScreen() async {
-    if (selectedTrip == null) {
-      return;
-    }
-
-    final Expense? newExpense = await Navigator.push<Expense>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => AddEditExpenseScreen(defaultTripId: selectedTrip!.id),
-      ),
-    );
-
-    if (!mounted) {
-      return;
-    }
-
-    if (newExpense != null) {
-      await addExpense(newExpense);
-    }
-  }
-
-  Future<void> openExpenseDetails(Expense expense) async {
-    final result = await Navigator.push<String>(
-      context,
-      MaterialPageRoute(builder: (_) => ExpenseDetailScreen(expense: expense)),
-    );
-
-    if (!mounted) {
-      return;
-    }
-
-    if (result == 'edit') {
-      final Expense? updatedExpense = await Navigator.push<Expense>(
-        context,
-        MaterialPageRoute(
-          builder: (_) => AddEditExpenseScreen(expense: expense),
-        ),
-      );
-
-      if (!mounted) {
-        return;
-      }
-
-      if (updatedExpense != null) {
-        await updateExpense(expense, updatedExpense);
-      }
-    }
-
-    if (result == 'delete') {
-      await deleteExpense(expense);
-    }
-  }
-
-  Widget summaryBox(
-    String title,
-    String value,
-    IconData icon,
-    Color bgColor,
-    Color iconColor,
-  ) {
+  Widget summaryBox(String title, String value, IconData icon, Color bgColor, Color iconColor) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -602,21 +375,29 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(icon, color: iconColor),
-
           const SizedBox(height: 8),
-
           Text(title, style: const TextStyle(color: Colors.grey)),
-
-          Text(
-            value,
-            style: const TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
-          ),
+          Text(value, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.bold)),
         ],
       ),
     );
   }
 
-  Widget expenseCard(Expense expense) {
+  Widget expenseCard(Expense expense, Trip trip, Map<String, String> names) {
+    final payer = names[expense.paidBy] ?? 'Former member';
+    final String splitText;
+    switch (expense.splitType) {
+      case 'custom':
+        splitText = 'Custom split';
+        break;
+      case 'selected':
+        splitText = 'Split by ${expense.participants}';
+        break;
+      default:
+        final perPerson = expense.participants > 0 ? expense.amountCents ~/ expense.participants : 0;
+        splitText = '${formatMoney(perPerson, trip.baseCurrency)}/person';
+    }
+
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
       padding: const EdgeInsets.all(15),
@@ -633,49 +414,35 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
               color: getCategoryColor(expense.category).withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(14),
             ),
-            child: Icon(
-              getCategoryIcon(expense.category),
-              color: getCategoryColor(expense.category),
-            ),
+            child: Icon(getCategoryIcon(expense.category), color: getCategoryColor(expense.category)),
           ),
-
           const SizedBox(width: 14),
-
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                Text(expense.name, style: const TextStyle(fontWeight: FontWeight.bold)),
                 Text(
-                  expense.name,
-                  style: const TextStyle(fontWeight: FontWeight.bold),
-                ),
-
-                Text(
-                  '${expense.country} • ${expense.paidBy} paid',
+                  '${trip.destination} • $payer paid',
                   style: const TextStyle(color: Colors.grey, fontSize: 12),
                 ),
               ],
             ),
           ),
-
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text(
-                'RM ${expense.amount.toStringAsFixed(0)}',
+                formatMoney(expense.amountCents, trip.baseCurrency),
                 style: const TextStyle(fontWeight: FontWeight.bold),
               ),
-
-              if (expense.splitMethod == 'Equal')
+              // The original amount when it was paid in another currency.
+              if (expense.currency != trip.baseCurrency)
                 Text(
-                  'RM ${expense.perPerson.toStringAsFixed(2)}/person',
-                  style: const TextStyle(color: Colors.grey, fontSize: 12),
-                )
-              else
-                const Text(
-                  'Custom split',
-                  style: TextStyle(color: Colors.grey, fontSize: 12),
+                  formatMoney(expense.originalAmountCents, expense.currency, decimals: false),
+                  style: const TextStyle(color: Color(0xFF6D5DF6), fontSize: 12),
                 ),
+              Text(splitText, style: const TextStyle(color: Colors.grey, fontSize: 12)),
             ],
           ),
         ],

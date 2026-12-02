@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../models/trip.dart';
 import '../../services/trip_service.dart';
-import '../../utils/trip_covers.dart';
+import '../../utils/money.dart';
+import '../../widgets/trip_cover_image.dart';
 import 'trip_page.dart';
 import 'create_trip_page.dart';
 
@@ -13,31 +14,10 @@ class TripsListPage extends StatefulWidget {
 }
 
 class _TripsListPageState extends State<TripsListPage> {
+  // Live list of the user's trips from Firestore.
+  late final Stream<List<Trip>> _tripsStream = TripService.streamMyTrips();
   List<Trip> trips = [];
-  bool isLoading = true;
-  String? errorMessage;
   String _filter = 'Upcoming';
-
-  @override
-  void initState() {
-    super.initState();
-    loadTrips();
-  }
-
-  Future<void> loadTrips() async {
-    try {
-      final data = await TripService.getTrips();
-      setState(() {
-        trips = data;
-        isLoading = false;
-      });
-    } catch (e) {
-      setState(() {
-        errorMessage = e.toString();
-        isLoading = false;
-      });
-    }
-  }
 
   List<Trip> get _filteredTrips {
     final now = DateTime.now();
@@ -58,22 +38,27 @@ class _TripsListPageState extends State<TripsListPage> {
         backgroundColor: const Color(0xFF5B5BD6),
         icon: const Icon(Icons.add, color: Colors.white),
         label: const Text('New Trip', style: TextStyle(color: Colors.white)),
-        onPressed: () async {
-          final created = await Navigator.push(
+        onPressed: () {
+          Navigator.push(
             context,
             MaterialPageRoute(builder: (context) => const CreateTripPage()),
           );
-          if (created == true) {
-            loadTrips();
-          }
         },
       ),
       body: SafeArea(
-        child: isLoading
-            ? const Center(child: CircularProgressIndicator())
-            : errorMessage != null
-            ? Center(child: Text('Error: $errorMessage'))
-            : _buildContent(),
+        child: StreamBuilder<List<Trip>>(
+          stream: _tripsStream,
+          builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return Center(child: Text('Error: ${snapshot.error}'));
+            }
+            if (!snapshot.hasData) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            trips = snapshot.data!;
+            return _buildContent();
+          },
+        ),
       ),
     );
   }
@@ -149,19 +134,14 @@ class _TripsListPageState extends State<TripsListPage> {
   }
 
   Widget _buildTripCard(Trip trip) {
-    final usedFraction = trip.budget > 0
-        ? (trip.totalSpent / trip.budget).clamp(0.0, 1.0)
-        : 0.0;
+    final usedFraction = trip.usedFraction.clamp(0.0, 1.0);
 
     return GestureDetector(
-      onTap: () async {
-        final changed = await Navigator.push(
+      onTap: () {
+        Navigator.push(
           context,
           MaterialPageRoute(builder: (context) => TripPage(tripId: trip.id)),
         );
-        if (changed == true) {
-          loadTrips();
-        }
       },
       child: Container(
         margin: const EdgeInsets.only(bottom: 20),
@@ -188,10 +168,7 @@ class _TripsListPageState extends State<TripsListPage> {
                 children: [
                   // The cover photo
                   Positioned.fill(
-                    child: Image.asset(
-                      TripCovers.imageFor(trip.cover),
-                      fit: BoxFit.cover,
-                    ),
+                    child: TripCoverImage(trip: trip),
                   ),
                   // Dark scrim so white text is readable on any photo
                   Positioned.fill(
@@ -259,7 +236,7 @@ class _TripsListPageState extends State<TripsListPage> {
                         ),
                       ),
                       Text(
-                        'RM ${trip.totalSpent.toStringAsFixed(0)} / ${trip.budget.toStringAsFixed(0)}',
+                        '${formatMoney(trip.totalSpentCents, trip.baseCurrency, decimals: false)} / ${formatCentsPlain(trip.budgetCents, decimals: false)}',
                         style: const TextStyle(fontWeight: FontWeight.bold),
                       ),
                     ],

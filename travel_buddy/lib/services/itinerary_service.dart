@@ -1,28 +1,43 @@
-import 'dart:convert';
-import 'package:http/http.dart' as http;
+import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/activity.dart';
-import 'api_config.dart';
+import 'auth_service.dart';
 
+// Shared itinerary: trips/{tripId}/itinerary. Any trip member can read and
+// write it directly, and every member sees changes live.
 class ItineraryService {
-  static final String baseUrl = '${ApiConfig.baseUrl}/itineraries';
+  static CollectionReference<Map<String, dynamic>> _col(String tripId) =>
+      FirebaseFirestore.instance.collection('trips').doc(tripId).collection('itinerary');
 
-  // GET /api/itineraries?trip_id=X — activities for one trip,
-  // already ordered by date then time from the backend.
-  static Future<List<Activity>> getActivities(int tripId) async {
-    final response = await http.get(Uri.parse('$baseUrl?trip_id=$tripId'));
-
-    if (response.statusCode == 200) {
-      final List<dynamic> data = jsonDecode(response.body);
-      return data.map((item) => Activity.fromJson(item)).toList();
-    }
-
-    throw Exception('Failed to load activities: ${response.body}');
+  // Activities ordered by date, then start time.
+  static Stream<List<Activity>> streamActivities(String tripId) {
+    return _col(tripId)
+        .orderBy('date')
+        .orderBy('startTime')
+        .snapshots()
+        .map((snap) => snap.docs.map(Activity.fromFirestore).toList());
   }
 
-  // POST /api/itineraries — create a new activity.
+  static Map<String, dynamic> _fields({
+    required String activity,
+    required String activityDate,
+    String? startTime,
+    String? endTime,
+    String? location,
+    required String category,
+    String? notes,
+  }) =>
+      {
+        'activity': activity,
+        'date': activityDate,
+        'startTime': startTime ?? '',
+        'endTime': endTime ?? '',
+        'location': location ?? '',
+        'category': category,
+        'notes': notes ?? '',
+      };
+
   static Future<void> addActivity({
-    required int tripId,
-    required int createdBy,
+    required String tripId,
     required String activity,
     required String activityDate,
     String? startTime,
@@ -30,31 +45,25 @@ class ItineraryService {
     String? location,
     required String category,
     String? notes,
-  }) async {
-    final response = await http.post(
-      Uri.parse(baseUrl),
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({
-        'trip_id': tripId,
-        'created_by': createdBy,
-        'activity': activity,
-        'activity_date': activityDate,
-        'start_time': startTime,
-        'end_time': endTime,
-        'location': location,
-        'category': category,
-        'notes': notes,
-      }),
-    );
-
-    if (response.statusCode != 201) {
-      throw Exception('Failed to add activity: ${response.body}');
-    }
+  }) {
+    return _col(tripId).add({
+      ..._fields(
+        activity: activity,
+        activityDate: activityDate,
+        startTime: startTime,
+        endTime: endTime,
+        location: location,
+        category: category,
+        notes: notes,
+      ),
+      'createdBy': AuthService.currentUid,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
   }
 
-  // PUT /api/itineraries/{id} — edit an existing activity.
   static Future<void> updateActivity({
-    required int id,
+    required String tripId,
+    required String id,
     required String activity,
     required String activityDate,
     String? startTime,
@@ -62,32 +71,17 @@ class ItineraryService {
     String? location,
     required String category,
     String? notes,
-  }) async {
-    final response = await http.put(
-      Uri.parse('$baseUrl/$id'),
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({
-        'activity': activity,
-        'activity_date': activityDate,
-        'start_time': startTime,
-        'end_time': endTime,
-        'location': location,
-        'category': category,
-        'notes': notes,
-      }),
-    );
-
-    if (response.statusCode != 200) {
-      throw Exception('Failed to update activity: ${response.body}');
-    }
+  }) {
+    return _col(tripId).doc(id).update(_fields(
+          activity: activity,
+          activityDate: activityDate,
+          startTime: startTime,
+          endTime: endTime,
+          location: location,
+          category: category,
+          notes: notes,
+        ));
   }
 
-  // DELETE /api/itineraries/{id} — remove an activity.
-  static Future<void> deleteActivity(int id) async {
-    final response = await http.delete(Uri.parse('$baseUrl/$id'));
-
-    if (response.statusCode != 200) {
-      throw Exception('Failed to delete activity: ${response.body}');
-    }
-  }
+  static Future<void> deleteActivity(String tripId, String id) => _col(tripId).doc(id).delete();
 }

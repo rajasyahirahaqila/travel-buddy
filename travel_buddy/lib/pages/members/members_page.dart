@@ -1,55 +1,36 @@
 import 'package:flutter/material.dart';
 import '../../models/member.dart';
 import '../../models/invitation.dart';
+import '../../services/auth_service.dart';
 import '../../services/member_service.dart';
 
 class MembersPage extends StatefulWidget {
-  final int tripId;
-  const MembersPage({super.key, required this.tripId});
+  final String tripId;
+  final String ownerId;
+  const MembersPage({super.key, required this.tripId, required this.ownerId});
 
   @override
   State<MembersPage> createState() => _MembersPageState();
 }
 
 class _MembersPageState extends State<MembersPage> {
+  // Live members, and the invitations I sent that are still pending.
+  late final Stream<List<Member>> _membersStream =
+      MemberService.streamMembers(widget.tripId);
+  late final Stream<List<Invitation>> _invitesStream =
+      MemberService.streamMyPendingInvitations(widget.tripId);
   List<Member> members = [];
   List<Invitation> invitations = [];
-  bool isLoading = true;
-  String? errorMessage;
 
   final _inviteController = TextEditingController();
   bool _isSending = false;
 
-  @override
-  void initState() {
-    super.initState();
-    loadData();
-  }
+  bool get _iAmOwner => AuthService.currentUid == widget.ownerId;
 
   @override
   void dispose() {
     _inviteController.dispose();
     super.dispose();
-  }
-
-  Future<void> loadData() async {
-    try {
-      // Load both members and invitations together.
-      final results = await Future.wait([
-        MemberService.getMembers(widget.tripId),
-        MemberService.getInvitations(widget.tripId),
-      ]);
-      setState(() {
-        members = results[0] as List<Member>;
-        invitations = results[1] as List<Invitation>;
-        isLoading = false;
-      });
-    } catch (e) {
-      setState(() {
-        errorMessage = e.toString();
-        isLoading = false;
-      });
-    }
   }
 
   Future<void> _sendInvite() async {
@@ -63,13 +44,12 @@ class _MembersPageState extends State<MembersPage> {
 
     setState(() => _isSending = true);
     try {
-      await MemberService.sendInvitation(
-        tripId: widget.tripId,
-        invitedBy: 1, // TODO: logged-in user when auth exists (Maya=1)
-        inviteeEmail: email,
-      );
+      await MemberService.sendInvitation(tripId: widget.tripId, email: email);
       _inviteController.clear();
-      await loadData(); // refresh so the new pending invite shows
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Invitation sent to $email.')));
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(
@@ -104,8 +84,7 @@ class _MembersPageState extends State<MembersPage> {
     if (confirmed != true) return;
 
     try {
-      await MemberService.removeMember(member.id);
-      await loadData(); // refresh the list
+      await MemberService.removeMember(widget.tripId, member.id);
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -151,22 +130,35 @@ class _MembersPageState extends State<MembersPage> {
         foregroundColor: Colors.black,
         elevation: 0,
       ),
-      body: buildBody(),
+      body: StreamBuilder<List<Member>>(
+        stream: _membersStream,
+        builder: (context, memberSnap) {
+          return StreamBuilder<List<Invitation>>(
+            stream: _invitesStream,
+            builder: (context, inviteSnap) {
+              final error = memberSnap.error ?? inviteSnap.error;
+              if (error != null) {
+                return Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text('Error: $error'),
+                  ),
+                );
+              }
+              if (!memberSnap.hasData) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              members = memberSnap.data!;
+              invitations = inviteSnap.data ?? const [];
+              return buildBody();
+            },
+          );
+        },
+      ),
     );
   }
 
   Widget buildBody() {
-    if (isLoading) {
-      return const Center(child: CircularProgressIndicator());
-    }
-    if (errorMessage != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Text('Error: $errorMessage'),
-        ),
-      );
-    }
 
     return ListView(
       padding: const EdgeInsets.all(20),
@@ -216,7 +208,7 @@ class _MembersPageState extends State<MembersPage> {
           ),
           const SizedBox(height: 4),
           const Text(
-            'They’ll get an email to join this trip.',
+            'They’ll get an invitation in their Alerts.',
             style: TextStyle(color: Colors.grey, fontSize: 13),
           ),
           const SizedBox(height: 12),
@@ -267,7 +259,7 @@ class _MembersPageState extends State<MembersPage> {
   }
 
   Widget _buildMemberTile(Member m) {
-    final isOwner = m.role == 'Owner';
+    final isOwner = m.isOwner;
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(14),
@@ -299,7 +291,7 @@ class _MembersPageState extends State<MembersPage> {
             const Color(0xFF22C58B),
             const Color(0xFFE7F7EF),
           ),
-          if (!isOwner)
+          if (!isOwner && _iAmOwner)
             IconButton(
               icon: const Icon(Icons.delete_outline, color: Colors.grey),
               onPressed: () => _removeMember(m),

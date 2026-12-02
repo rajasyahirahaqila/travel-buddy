@@ -1,32 +1,29 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+// trips/{tripId}/members/{uid}. Name and email are copied for display.
 class Member {
-  final int id;
-  final int userId;
+  final String id; // the member's UID
   final String name;
   final String email;
-  final String role;
+  final String role; // 'owner' | 'member'
 
   Member({
     required this.id,
-    required this.userId,
     required this.name,
     required this.email,
     required this.role,
   });
 
-  factory Member.fromJson(Map<String, dynamic> json) {
+  factory Member.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
+    final d = doc.data() ?? {};
     return Member(
-      id: json['id'] ?? 0,
-
-      // Trip API returns the actual user's id as "id".
-      // Other member APIs may return "user_id".
-      userId: json['user_id'] ?? json['id'] ?? 0,
-
-      name: json['name'] ?? '',
-
-      email: json['email'] ?? '',
-
-      // Keep compatibility with the existing Members page.
-      role: json['role'] ?? 'Joined',
+      id: doc.id,
+      name: d['name'] ?? '',
+      email: d['email'] ?? '',
+      role: d['role'] ?? 'member',
     );
   }
+
+  String get userId => id;
+  bool get isOwner => role == 'owner';
 }

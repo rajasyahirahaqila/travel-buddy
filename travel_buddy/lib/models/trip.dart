@@ -1,54 +1,68 @@
-import 'member.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
+// trips/{tripId} in Cloud Firestore. Money is in integer cents of
+// [baseCurrency]. totalSpentCents and percentUsed are written only by the
+// Travel Buddy API.
 class Trip {
-  final int id;
-  final String tripName;
+  final String id;
+  final String name;
   final String destination;
-  final String? startDate;
+  final String? startDate; // 'YYYY-MM-DD'
   final String? endDate;
-  final double budget;
-  final double totalSpent;
-  final double remaining;
-  final int expenseCount;
-  final int memberCount;
+  final int budgetCents;
+  final String baseCurrency;
   final String? description;
-  final String cover;
-  final List<Member> members;
+  final String cover; // bundled preset: sunset, city, beach, mountain
+  final String? coverImageUrl; // uploaded photo (Cloudinary), optional
+  final String createdBy;
+  final List<String> memberIds;
+  final int totalSpentCents;
 
   Trip({
     required this.id,
-    required this.tripName,
+    required this.name,
     required this.destination,
     this.startDate,
     this.endDate,
-    required this.budget,
-    required this.totalSpent,
-    required this.remaining,
-    required this.expenseCount,
-    required this.memberCount,
+    required this.budgetCents,
+    this.baseCurrency = 'MYR',
     this.description,
-    required this.cover,
-    this.members = const [],
+    this.cover = 'sunset',
+    this.coverImageUrl,
+    required this.createdBy,
+    this.memberIds = const [],
+    this.totalSpentCents = 0,
   });
 
-  factory Trip.fromJson(Map<String, dynamic> json) {
+  factory Trip.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
+    final d = doc.data() ?? {};
+    final url = d['coverImageUrl'] as String?;
     return Trip(
-      id: json['id'],
-      tripName: json['trip_name'] ?? '',
-      destination: json['destination'] ?? '',
-      startDate: json['start_date'],
-      endDate: json['end_date'],
-      budget: double.parse((json['budget'] ?? 0).toString()),
-      totalSpent: double.parse((json['total_spent'] ?? 0).toString()),
-      remaining: double.parse((json['remaining'] ?? 0).toString()),
-      expenseCount: json['expense_count'] ?? 0,
-      memberCount: json['member_count'] ?? 0,
-      description: json['description'],
-      cover: json['cover'] ?? 'sunset',
-
-      members: (json['members'] as List<dynamic>? ?? [])
-          .map((member) => Member.fromJson(member as Map<String, dynamic>))
-          .toList(),
+      id: doc.id,
+      name: d['name'] ?? '',
+      destination: d['destination'] ?? '',
+      startDate: d['startDate'],
+      endDate: d['endDate'],
+      budgetCents: (d['budgetCents'] as num?)?.toInt() ?? 0,
+      baseCurrency: d['baseCurrency'] ?? 'MYR',
+      description: (d['description'] as String?)?.isNotEmpty == true ? d['description'] : null,
+      cover: d['cover'] ?? 'sunset',
+      coverImageUrl: url != null && url.isNotEmpty ? url : null,
+      createdBy: d['createdBy'] ?? '',
+      memberIds: List<String>.from(d['memberIds'] ?? const []),
+      totalSpentCents: (d['totalSpentCents'] as num?)?.toInt() ?? 0,
     );
   }
+
+  // Names kept from the Laravel version so the screens change less.
+  String get tripName => name;
+  int get memberCount => memberIds.length;
+  int get remainingCents => budgetCents - totalSpentCents;
+
+  // Calculated on the device so an edited budget shows correctly at once
+  // (spec 7.4 note).
+  double get usedFraction => budgetCents > 0 ? totalSpentCents / budgetCents : 0;
+  int get usedPercent => (usedFraction * 100).round();
+
+  bool isOwner(String? uid) => uid != null && uid == createdBy;
 }

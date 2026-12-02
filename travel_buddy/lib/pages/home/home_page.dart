@@ -4,7 +4,9 @@ import '../../models/user.dart';
 import '../../services/auth_service.dart';
 import '../../services/trip_service.dart';
 import '../../utils/avatars.dart';
+import '../../utils/money.dart';
 import '../../utils/trip_covers.dart';
+import '../../widgets/trip_cover_image.dart';
 import '../trip/trip_page.dart';
 import '../trip/create_trip_page.dart';
 
@@ -20,36 +22,18 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
+  // Live profile and trips from Firestore.
+  late final Stream<AppUser?> _userStream = AuthService.currentUserStream();
+  late final Stream<List<Trip>> _tripsStream = TripService.streamMyTrips();
   AppUser? _user;
   List<Trip> _trips = [];
-  bool _isLoading = true;
   String? _errorMessage;
 
-  @override
-  void initState() {
-    super.initState();
-    _loadData();
-  }
-
-  Future<void> _loadData() async {
-    try {
-      final user = await AuthService.getCurrentUser();
-      final trips = await TripService.getTrips();
-      setState(() {
-        _user = user;
-        _trips = trips;
-        _isLoading = false;
-      });
-    } catch (e) {
-      setState(() {
-        _errorMessage = 'Could not load your trips. Pull down to retry.';
-        _isLoading = false;
-      });
-    }
-  }
-
-  double get _totalSpentAllTrips =>
-      _trips.fold(0.0, (sum, trip) => sum + trip.totalSpent);
+  // Spending across trips budgeted in ringgit (trips in other base
+  // currencies cannot be added together without converting).
+  int get _totalSpentAllTripsCents => _trips
+      .where((t) => t.baseCurrency == 'MYR')
+      .fold(0, (sum, trip) => sum + trip.totalSpentCents);
 
   _TripStatus _statusOf(Trip trip) {
     if (trip.startDate == null || trip.endDate == null) return _TripStatus.upcoming;
@@ -89,11 +73,10 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _goToCreateTrip() async {
-    final created = await Navigator.push(
+    await Navigator.push(
       context,
       MaterialPageRoute(builder: (context) => const CreateTripPage()),
     );
-    if (created == true) _loadData();
   }
 
   @override
@@ -101,11 +84,29 @@ class _HomePageState extends State<HomePage> {
     return Scaffold(
       backgroundColor: const Color(0xFFF3F1FB),
       body: SafeArea(
-        child: _isLoading
-            ? const Center(child: CircularProgressIndicator())
-            : RefreshIndicator(
-          onRefresh: _loadData,
-          child: ListView(
+        child: StreamBuilder<AppUser?>(
+          stream: _userStream,
+          builder: (context, userSnap) => StreamBuilder<List<Trip>>(
+            stream: _tripsStream,
+            builder: (context, tripSnap) {
+              if (!tripSnap.hasData && !tripSnap.hasError) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              _user = userSnap.data;
+              _trips = tripSnap.data ?? const [];
+              _errorMessage = tripSnap.hasError
+                  ? 'Could not load your trips. Please check your connection.'
+                  : null;
+              return _buildBody();
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBody() {
+    return ListView(
             padding: const EdgeInsets.all(20),
             children: [
               _buildGreeting(),
@@ -133,10 +134,7 @@ class _HomePageState extends State<HomePage> {
               const SizedBox(height: 12),
               _buildTripsList(),
             ],
-          ),
-        ),
-      ),
-    );
+          );
   }
 
   Widget _buildGreeting() {
@@ -282,7 +280,7 @@ class _HomePageState extends State<HomePage> {
               icon: Icons.account_balance_wallet_outlined,
               iconBg: const Color(0xFFDDF7EA),
               iconColor: const Color(0xFF22C58B),
-              value: 'RM ${_totalSpentAllTrips.toStringAsFixed(0)}',
+              value: formatMoney(_totalSpentAllTripsCents, 'MYR', decimals: false),
               label: 'Total Spent',
               onTap: () => widget.onNavigateToTab?.call(2),
             ),
@@ -413,9 +411,7 @@ class _HomePageState extends State<HomePage> {
 
   Widget _buildTripCard(Trip trip) {
     final status = _statusOf(trip);
-    final progress = trip.budget > 0
-        ? (trip.totalSpent / trip.budget).clamp(0.0, 1.0)
-        : 0.0;
+    final progress = trip.usedFraction.clamp(0.0, 1.0);
 
     String badgeText;
     Color badgeBg;
@@ -465,12 +461,7 @@ class _HomePageState extends State<HomePage> {
           children: [
             Stack(
               children: [
-                Image.asset(
-                  TripCovers.imageFor(trip.cover),
-                  height: 100,
-                  width: double.infinity,
-                  fit: BoxFit.cover,
-                ),
+                TripCoverImage(trip: trip, height: 100, width: double.infinity),
                 Positioned(
                   top: 10,
                   right: 10,
@@ -541,7 +532,7 @@ class _HomePageState extends State<HomePage> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        'RM ${trip.totalSpent.toStringAsFixed(0)} / RM ${trip.budget.toStringAsFixed(0)}',
+                        '${formatMoney(trip.totalSpentCents, trip.baseCurrency, decimals: false)} / ${formatMoney(trip.budgetCents, trip.baseCurrency, decimals: false)}',
                         style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,

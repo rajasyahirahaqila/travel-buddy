@@ -1,9 +1,11 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+// trips/{tripId}/itinerary/{activityId}.
 class Activity {
-  final int id;
-  final int tripId;
-  final String name;
-  final String activityDate; // 'YYYY-MM-DD'
-  final String? startTime; // 'HH:MM:SS' or null
+  final String id;
+  final String name; // Firestore field "activity"
+  final String activityDate; // Firestore field "date", 'YYYY-MM-DD'
+  final String? startTime; // 'HH:mm'
   final String? endTime;
   final String? location;
   final String category;
@@ -11,7 +13,6 @@ class Activity {
 
   Activity({
     required this.id,
-    required this.tripId,
     required this.name,
     required this.activityDate,
     this.startTime,
@@ -21,17 +22,19 @@ class Activity {
     this.notes,
   });
 
-  factory Activity.fromJson(Map<String, dynamic> json) {
+  static String? _optional(dynamic v) => v is String && v.isNotEmpty ? v : null;
+
+  factory Activity.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
+    final d = doc.data() ?? {};
     return Activity(
-      id: json['id'],
-      tripId: json['trip_id'],
-      name: json['activity'],
-      activityDate: json['activity_date'],
-      startTime: json['start_time'],
-      endTime: json['end_time'],
-      location: json['location'],
-      category: json['category'] ?? 'Activities',
-      notes: json['notes'],
+      id: doc.id,
+      name: d['activity'] ?? '',
+      activityDate: d['date'] ?? '',
+      startTime: _optional(d['startTime']),
+      endTime: _optional(d['endTime']),
+      location: _optional(d['location']),
+      category: d['category'] ?? 'Activities',
+      notes: _optional(d['notes']),
     );
   }
 }

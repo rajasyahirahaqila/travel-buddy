@@ -3,7 +3,7 @@ import '../../models/activity.dart';
 import '../../services/itinerary_service.dart';
 
 class ActivityFormPage extends StatefulWidget {
-  final int tripId;
+  final String tripId;
   final Activity? activity; // null = Add mode; provided = Edit mode
   final String tripStartDate; // 'YYYY-MM-DD'
   final String tripEndDate; // 'YYYY-MM-DD'
@@ -69,7 +69,7 @@ class _ActivityFormPageState extends State<ActivityFormPage> {
         );
       }
 
-      // Parse the stored time 'HH:MM:SS' back into a TimeOfDay.
+      // Parse the stored time 'HH:mm' back into a TimeOfDay.
       if (a.startTime != null && a.startTime!.length >= 5) {
         final timeParts = a.startTime!.split(':');
         _selectedTime = TimeOfDay(
@@ -148,7 +148,6 @@ class _ActivityFormPageState extends State<ActivityFormPage> {
         // ADD mode — create a new activity.
         await ItineraryService.addActivity(
           tripId: widget.tripId,
-          createdBy: 1, // TODO: use logged-in user id when auth exists (Maya=1)
           activity: _nameController.text.trim(),
           activityDate: _formatDate(_selectedDate),
           startTime: _formatTime(_selectedTime),
@@ -163,6 +162,7 @@ class _ActivityFormPageState extends State<ActivityFormPage> {
       } else {
         // EDIT mode — update the existing activity.
         await ItineraryService.updateActivity(
+          tripId: widget.tripId,
           id: widget.activity!.id,
           activity: _nameController.text.trim(),
           activityDate: _formatDate(_selectedDate),
@@ -188,6 +188,41 @@ class _ActivityFormPageState extends State<ActivityFormPage> {
     }
   }
 
+  Future<void> _delete() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete activity?'),
+        content: Text('Remove "${widget.activity!.name}" from the itinerary?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    setState(() => _isSaving = true);
+    try {
+      await ItineraryService.deleteActivity(widget.tripId, widget.activity!.id);
+      if (!mounted) return;
+      Navigator.pop(context, true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Failed to delete: $e')));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -196,6 +231,14 @@ class _ActivityFormPageState extends State<ActivityFormPage> {
         backgroundColor: const Color(0xFFF7F9FC),
         foregroundColor: Colors.black,
         elevation: 0,
+        actions: [
+          if (widget.activity != null)
+            IconButton(
+              icon: const Icon(Icons.delete_outline),
+              tooltip: 'Delete activity',
+              onPressed: _isSaving ? null : _delete,
+            ),
+        ],
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),

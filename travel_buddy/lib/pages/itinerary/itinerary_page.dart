@@ -4,7 +4,7 @@ import '../../services/itinerary_service.dart';
 import 'activity_form_page.dart';
 
 class ItineraryPage extends StatefulWidget {
-  final int tripId;
+  final String tripId;
   final String tripStartDate; // 'YYYY-MM-DD'
   final String tripEndDate; // 'YYYY-MM-DD'
 
@@ -20,34 +20,14 @@ class ItineraryPage extends StatefulWidget {
 }
 
 class _ItineraryPageState extends State<ItineraryPage> {
+  // Live itinerary: changes by any member appear here within seconds.
+  late final Stream<List<Activity>> _activitiesStream =
+      ItineraryService.streamActivities(widget.tripId);
   List<Activity> activities = [];
-  bool isLoading = true;
-  String? errorMessage;
-
-  @override
-  void initState() {
-    super.initState();
-    loadActivities();
-  }
-
-  Future<void> loadActivities() async {
-    try {
-      final data = await ItineraryService.getActivities(widget.tripId);
-      setState(() {
-        activities = data;
-        isLoading = false;
-      });
-    } catch (e) {
-      setState(() {
-        errorMessage = e.toString();
-        isLoading = false;
-      });
-    }
-  }
 
   // Groups the flat, date-ordered activity list into a map of
-  // date -> list of activities for that date. Because the backend
-  // already sorts by date then time, insertion order is correct.
+  // date -> list of activities for that date. Firestore already sorts by
+  // date then time, so insertion order is correct.
   Map<String, List<Activity>> _groupByDate() {
     final Map<String, List<Activity>> grouped = {};
     for (final a in activities) {
@@ -73,7 +53,7 @@ class _ItineraryPageState extends State<ItineraryPage> {
     }
   }
 
-  // Formats 'HH:MM:SS' (or null) down to 'HH:MM' for display.
+  // Formats 'HH:mm' (or null) for display.
   String _formatTime(String? time) {
     if (time == null || time.length < 5) return '';
     return time.substring(0, 5);
@@ -95,8 +75,8 @@ class _ItineraryPageState extends State<ItineraryPage> {
           'Add Activity',
           style: TextStyle(color: Colors.white),
         ),
-        onPressed: () async {
-          final saved = await Navigator.push(
+        onPressed: () {
+          Navigator.push(
             context,
             MaterialPageRoute(
               builder: (context) => ActivityFormPage(
@@ -106,28 +86,30 @@ class _ItineraryPageState extends State<ItineraryPage> {
               ),
             ),
           );
-          // If the form saved something, reload the timeline.
-          if (saved == true) {
-            loadActivities();
-          }
         },
       ),
-      body: buildBody(),
+      body: StreamBuilder<List<Activity>>(
+        stream: _activitiesStream,
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text('Error: ${snapshot.error}'),
+              ),
+            );
+          }
+          if (!snapshot.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          activities = snapshot.data!;
+          return buildBody();
+        },
+      ),
     );
   }
 
   Widget buildBody() {
-    if (isLoading) {
-      return const Center(child: CircularProgressIndicator());
-    }
-    if (errorMessage != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Text('Error: $errorMessage'),
-        ),
-      );
-    }
     if (activities.isEmpty) {
       return const Center(child: Text('No activities yet.'));
     }
@@ -185,8 +167,8 @@ class _ItineraryPageState extends State<ItineraryPage> {
                   borderRadius: BorderRadius.circular(16),
                 ),
                 child: ListTile(
-                  onTap: () async {
-                    final saved = await Navigator.push(
+                  onTap: () {
+                    Navigator.push(
                       context,
                       MaterialPageRoute(
                         builder: (context) => ActivityFormPage(
@@ -197,7 +179,6 @@ class _ItineraryPageState extends State<ItineraryPage> {
                         ),
                       ),
                     );
-                    if (saved == true) loadActivities();
                   },
                   leading: Container(
                     width: 44,

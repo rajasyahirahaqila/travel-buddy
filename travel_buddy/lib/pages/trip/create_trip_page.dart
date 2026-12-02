@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../models/trip.dart';
 import '../../services/trip_service.dart';
+import '../../utils/money.dart';
 import '../../utils/trip_covers.dart';
 
 class CreateTripPage extends StatefulWidget {
@@ -18,22 +19,31 @@ class _CreateTripPageState extends State<CreateTripPage> {
   final _budgetController = TextEditingController();
   final _notesController = TextEditingController();
 
-  DateTime _startDate = DateTime(2026, 6, 14);
-  DateTime _endDate = DateTime(2026, 6, 22);
+  late DateTime _startDate;
+  late DateTime _endDate;
   String _selectedCover = 'sunset';
+  String _baseCurrency = 'MYR';
   bool _isSaving = false;
+
+  // The base currency is locked once money has been spent (spec section 9).
+  bool get _currencyLocked => (widget.trip?.totalSpentCents ?? 0) > 0;
 
   @override
   void initState() {
     super.initState();
+    final today = DateTime.now();
+    _startDate = DateTime(today.year, today.month, today.day);
+    _endDate = _startDate.add(const Duration(days: 3));
+
     // If a trip was passed in, we're editing — pre-fill everything.
     final t = widget.trip;
     if (t != null) {
       _nameController.text = t.tripName;
       _destinationController.text = t.destination;
-      _budgetController.text = t.budget.toStringAsFixed(0);
+      _budgetController.text = formatCentsPlain(t.budgetCents).replaceAll(',', '');
       _notesController.text = t.description ?? '';
       _selectedCover = t.cover;
+      _baseCurrency = t.baseCurrency;
 
       final start = DateTime.tryParse(t.startDate ?? '');
       if (start != null) _startDate = start;
@@ -96,34 +106,40 @@ class _CreateTripPageState extends State<CreateTripPage> {
       return;
     }
 
+    final budgetCents = parseToCents(_budgetController.text);
+    if (budgetCents == null || budgetCents < 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter a valid budget.')),
+      );
+      return;
+    }
+
     setState(() => _isSaving = true);
     try {
+      final notes = _notesController.text.trim();
       if (widget.trip == null) {
-        // CREATE mode
+        // CREATE mode: the trip and the owner's member document in one batch.
         await TripService.createTrip(
-          creatorId: 1, // TODO: logged-in user when auth exists (Maya=1)
-          tripName: _nameController.text.trim(),
+          name: _nameController.text.trim(),
           destination: _destinationController.text.trim(),
           startDate: _formatDate(_startDate),
           endDate: _formatDate(_endDate),
-          budget: double.tryParse(_budgetController.text.trim()) ?? 0,
-          description: _notesController.text.trim().isEmpty
-              ? null
-              : _notesController.text.trim(),
+          budgetCents: budgetCents,
+          baseCurrency: _baseCurrency,
+          description: notes.isEmpty ? null : notes,
           cover: _selectedCover,
         );
       } else {
         // EDIT mode
         await TripService.updateTrip(
           id: widget.trip!.id,
-          tripName: _nameController.text.trim(),
+          name: _nameController.text.trim(),
           destination: _destinationController.text.trim(),
           startDate: _formatDate(_startDate),
           endDate: _formatDate(_endDate),
-          budget: double.tryParse(_budgetController.text.trim()) ?? 0,
-          description: _notesController.text.trim().isEmpty
-              ? null
-              : _notesController.text.trim(),
+          budgetCents: budgetCents,
+          baseCurrency: _currencyLocked ? null : _baseCurrency,
+          description: notes.isEmpty ? null : notes,
           cover: _selectedCover,
         );
       }
@@ -209,12 +225,54 @@ class _CreateTripPageState extends State<CreateTripPage> {
             ),
             const SizedBox(height: 20),
 
-            _label('Total budget (RM)'),
-            TextField(
-              controller: _budgetController,
-              keyboardType: TextInputType.number,
-              decoration: _dec('4000'),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  flex: 3,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _label('Total budget (${currencyLabel(_baseCurrency)})'),
+                      TextField(
+                        controller: _budgetController,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        decoration: _dec('4000'),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  flex: 2,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _label('Base currency'),
+                      DropdownButtonFormField<String>(
+                        initialValue: _baseCurrency,
+                        isExpanded: true,
+                        decoration: _dec(''),
+                        items: kSupportedCurrencies
+                            .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                            .toList(),
+                        onChanged: _currencyLocked
+                            ? null
+                            : (c) => setState(() => _baseCurrency = c ?? 'MYR'),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
+            if (_currencyLocked)
+              const Padding(
+                padding: EdgeInsets.only(top: 6),
+                child: Text(
+                  'The currency cannot be changed after the first expense.',
+                  style: TextStyle(color: Colors.grey, fontSize: 12),
+                ),
+              ),
             const SizedBox(height: 20),
 
             _label('Notes'),

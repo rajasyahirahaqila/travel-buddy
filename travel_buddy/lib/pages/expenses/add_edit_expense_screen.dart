@@ -1,13 +1,23 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../models/expense.dart';
 import '../../models/member.dart';
 import '../../models/trip.dart';
+import '../../services/api_client.dart';
+import '../../services/currency_service.dart';
+import '../../services/expense_service.dart';
+import '../../services/member_service.dart';
 import '../../services/trip_service.dart';
+import '../../utils/money.dart';
 
+// Add or edit an expense. Saving goes through the Travel Buddy API, which
+// converts the currency, splits the amount and updates the budget. Pops
+// with a [BudgetResult] when saved.
 class AddEditExpenseScreen extends StatefulWidget {
   final Expense? expense;
-  final int? defaultTripId;
+  final String? defaultTripId;
 
   const AddEditExpenseScreen({super.key, this.expense, this.defaultTripId});
 
@@ -27,36 +37,57 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
     'Shopping',
   ];
 
-  final List<String> splitMethods = ['Equal', 'Custom'];
+  // Label shown -> splitType sent to the API.
+  final Map<String, String> splitMethods = const {
+    'Equal': 'equal',
+    'Selected': 'selected',
+    'Custom': 'custom',
+  };
 
   List<Trip> trips = [];
   List<Member> members = [];
+  StreamSubscription<List<Member>>? _membersSub;
 
   Trip? selectedTrip;
-  Member? selectedPayer;
+  String? selectedPayerId;
 
   String selectedCategory = 'Food';
   String selectedSplitMethod = 'Equal';
+  String currency = 'MYR';
 
-  final Map<int, TextEditingController> customSplitControllers = {};
+  // For "Selected": who shares the expense.
+  final Set<String> selectedMemberIds = {};
+
+  // For "Custom": amount per member, in the trip's base currency.
+  final Map<String, TextEditingController> customSplitControllers = {};
+
+  // Exchange-rate preview (from /api/currency/rate).
+  RateInfo? rate;
+  bool isLoadingRate = false;
+  String? rateError;
+  int _rateRequest = 0;
 
   bool isLoading = true;
-  bool isLoadingMembers = false;
   bool isSaving = false;
-
   String? errorMessage;
 
   bool get isEditing => widget.expense != null;
+  String get baseCurrency => selectedTrip?.baseCurrency ?? 'MYR';
+  bool get isForeign => currency != baseCurrency;
 
   @override
   void initState() {
     super.initState();
 
-    if (isEditing) {
-      nameController.text = widget.expense!.name;
-      amountController.text = widget.expense!.amount.toStringAsFixed(2);
-      selectedCategory = widget.expense!.category;
-      selectedSplitMethod = widget.expense!.splitMethod;
+    final e = widget.expense;
+    if (e != null) {
+      nameController.text = e.name;
+      amountController.text = centsToInput(e.originalAmountCents);
+      selectedCategory = categories.contains(e.category) ? e.category : 'Food';
+      selectedSplitMethod = e.splitLabel;
+      currency = e.currency;
+      selectedPayerId = e.paidBy;
+      if (e.splitType == 'selected') selectedMemberIds.addAll(e.splits.keys);
     }
 
     loadTrips();
@@ -64,273 +95,293 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
 
   Future<void> loadTrips() async {
     try {
-      final loadedTrips = await TripService.getTrips();
+      final loadedTrips = await TripService.streamMyTrips().first;
+      if (!mounted) return;
 
-      if (!mounted) {
-        return;
-      }
-
-      setState(() {
-        trips = loadedTrips;
-      });
-
-      if (trips.isEmpty) {
+      if (loadedTrips.isEmpty) {
         setState(() {
           isLoading = false;
           errorMessage = 'No trips found.';
         });
-
         return;
       }
 
-      int? tripId;
-
-      if (isEditing) {
-        tripId = widget.expense!.tripId;
-      } else {
-        tripId = widget.defaultTripId;
-      }
-
-      Trip tripToLoad;
-
-      if (tripId != null) {
-        tripToLoad = trips.firstWhere(
-          (trip) => trip.id == tripId,
-          orElse: () => trips.first,
-        );
-      } else {
-        tripToLoad = trips.first;
-      }
-
-      await loadTripMembers(tripToLoad.id);
-    } catch (e) {
-      if (!mounted) {
-        return;
-      }
-
-      setState(() {
-        isLoading = false;
-        errorMessage = e.toString();
-      });
-    }
-  }
-
-  Future<void> loadTripMembers(int tripId) async {
-    if (mounted) {
-      setState(() {
-        isLoadingMembers = true;
-      });
-    }
-
-    try {
-      final fullTrip = await TripService.getTrip(tripId);
-
-      if (!mounted) {
-        return;
-      }
-
-      clearCustomControllers();
-
-      setState(() {
-        selectedTrip = fullTrip;
-        members = fullTrip.members;
-
-        if (members.isNotEmpty) {
-          if (isEditing && widget.expense!.paidById != null) {
-            selectedPayer = members.firstWhere(
-              (member) => member.userId == widget.expense!.paidById,
-              orElse: () => members.first,
-            );
-          } else {
-            selectedPayer = members.first;
-          }
-        } else {
-          selectedPayer = null;
-        }
-
-        createCustomControllers();
-
-        isLoading = false;
-        isLoadingMembers = false;
-        errorMessage = null;
-      });
-    } catch (e) {
-      if (!mounted) {
-        return;
-      }
-
-      setState(() {
-        isLoading = false;
-        isLoadingMembers = false;
-        errorMessage = e.toString();
-      });
-    }
-  }
-
-  void createCustomControllers() {
-    for (final member in members) {
-      double startingAmount = 0;
-
-      if (isEditing && selectedSplitMethod == 'Custom') {
-        for (final split in widget.expense!.splits) {
-          if (split['user_id'] == member.userId) {
-            startingAmount =
-                double.tryParse(split['amount_owed'].toString()) ?? 0;
-
-            break;
-          }
-        }
-      }
-
-      customSplitControllers[member.userId] = TextEditingController(
-        text: startingAmount > 0 ? startingAmount.toStringAsFixed(2) : '',
+      final wantedId = isEditing ? widget.expense!.tripId : widget.defaultTripId;
+      final trip = loadedTrips.firstWhere(
+        (t) => t.id == wantedId,
+        orElse: () => loadedTrips.first,
       );
+
+      setState(() => trips = loadedTrips);
+      selectTrip(trip, keepCurrency: isEditing);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        isLoading = false;
+        errorMessage = e.toString();
+      });
     }
   }
 
-  void clearCustomControllers() {
-    for (final controller in customSplitControllers.values) {
-      controller.dispose();
+  // Switches to [trip] and listens to its members.
+  void selectTrip(Trip trip, {bool keepCurrency = false}) {
+    setState(() {
+      selectedTrip = trip;
+      if (!keepCurrency) currency = trip.baseCurrency;
+      members = [];
+    });
+    _refreshRate();
+
+    _membersSub?.cancel();
+    _membersSub = MemberService.streamMembers(trip.id).listen(
+      (loaded) {
+        if (!mounted) return;
+        setState(() {
+          members = loaded;
+          final ids = loaded.map((m) => m.id).toSet();
+          if (selectedPayerId == null || !ids.contains(selectedPayerId)) {
+            // Keep a former member as payer when editing their old expense.
+            if (!(isEditing && selectedPayerId == widget.expense!.paidBy)) {
+              selectedPayerId = loaded.isNotEmpty ? loaded.first.id : null;
+            }
+          }
+          if (!isEditing && selectedMemberIds.isEmpty) {
+            selectedMemberIds.addAll(ids);
+          }
+          selectedMemberIds.removeWhere((id) => !ids.contains(id));
+          _syncCustomControllers();
+          isLoading = false;
+          errorMessage = null;
+        });
+      },
+      onError: (Object e) {
+        if (!mounted) return;
+        setState(() {
+          isLoading = false;
+          errorMessage = e.toString();
+        });
+      },
+    );
+  }
+
+  // One text field per member, pre-filled from the expense when editing.
+  void _syncCustomControllers() {
+    for (final m in members) {
+      customSplitControllers.putIfAbsent(m.id, () {
+        final e = widget.expense;
+        final cents = (e != null && e.splitType == 'custom') ? e.splits[m.id] : null;
+        return TextEditingController(text: cents != null ? centsToInput(cents) : '');
+      });
+    }
+  }
+
+  // Fetches the exchange rate for the preview whenever the currency changes.
+  Future<void> _refreshRate() async {
+    if (!isForeign) {
+      setState(() {
+        rate = null;
+        rateError = null;
+        isLoadingRate = false;
+      });
+      return;
     }
 
-    customSplitControllers.clear();
-  }
-
-  double get enteredAmount {
-    return double.tryParse(amountController.text.trim()) ?? 0;
-  }
-
-  double get equalAmountPerPerson {
-    if (members.isEmpty) {
-      return 0;
+    // Editing in the original currency: the API keeps the saved rate, so
+    // preview with it too (custom splits must match the same total).
+    final e = widget.expense;
+    if (e != null && e.currency == currency) {
+      setState(() {
+        rate = RateInfo(
+          from: e.currency,
+          to: baseCurrency,
+          date: e.rateDate ?? e.expenseDate,
+          rate: e.exchangeRate,
+          stale: e.rateStale,
+        );
+        rateError = null;
+        isLoadingRate = false;
+      });
+      return;
     }
 
-    return enteredAmount / members.length;
-  }
-
-  double get customTotal {
-    double total = 0;
-
-    for (final controller in customSplitControllers.values) {
-      total += double.tryParse(controller.text.trim()) ?? 0;
+    final request = ++_rateRequest;
+    setState(() {
+      isLoadingRate = true;
+      rateError = null;
+    });
+    try {
+      final result = await CurrencyService.getRate(
+        from: currency,
+        to: baseCurrency,
+        date: widget.expense?.expenseDate,
+      );
+      if (!mounted || request != _rateRequest) return;
+      setState(() {
+        rate = result;
+        isLoadingRate = false;
+      });
+    } catch (e) {
+      if (!mounted || request != _rateRequest) return;
+      setState(() {
+        rate = null;
+        isLoadingRate = false;
+        rateError = e.toString();
+      });
     }
-
-    return total;
   }
 
-  double get customRemaining {
-    return enteredAmount - customTotal;
+  // ------------------------------------------------------------ amounts
+
+  int get enteredCents => parseToCents(amountController.text) ?? 0;
+
+  // Amount in the trip's base currency, as the API will calculate it.
+  int? get convertedCents {
+    if (!isForeign) return enteredCents;
+    if (rate == null) return null;
+    return (enteredCents * rate!.rate).round();
   }
 
-  List<Map<String, dynamic>> buildCustomSplits() {
-    return members.map((member) {
-      final controller = customSplitControllers[member.userId];
-
-      return {
-        'user_id': member.userId,
-        'amount': double.tryParse(controller?.text.trim() ?? '') ?? 0,
-      };
-    }).toList();
+  List<Member> get participants {
+    switch (selectedSplitMethod) {
+      case 'Selected':
+        return members.where((m) => selectedMemberIds.contains(m.id)).toList();
+      default:
+        return members;
+    }
   }
+
+  // Same rule as the API: equal shares, leftover cents go to the payer
+  // first, then to the others in ascending UID order.
+  Map<String, int> previewEqualSplit(int amountCents, List<Member> people) {
+    if (people.isEmpty) return {};
+    final base = amountCents ~/ people.length;
+    var remainder = amountCents - base * people.length;
+    final shares = {for (final m in people) m.id: base};
+    final ids = people.map((m) => m.id).toList()..sort();
+    final order = ids.contains(selectedPayerId)
+        ? [selectedPayerId!, ...ids.where((id) => id != selectedPayerId)]
+        : ids;
+    for (var i = 0; remainder > 0; i++, remainder--) {
+      shares[order[i]] = shares[order[i]]! + 1;
+    }
+    return shares;
+  }
+
+  int get customTotalCents => members.fold(
+        0,
+        (sum, m) => sum + (parseToCents(customSplitControllers[m.id]?.text ?? '') ?? 0),
+      );
+
+  // ------------------------------------------------------------ save
 
   Future<void> saveExpense() async {
     final name = nameController.text.trim();
-    final amount = double.tryParse(amountController.text.trim());
+    final amountCents = parseToCents(amountController.text);
 
     if (name.isEmpty) {
       showMessage('Please enter the expense name.');
       return;
     }
-
-    if (amount == null || amount <= 0) {
+    if (amountCents == null || amountCents <= 0) {
       showMessage('Please enter a valid amount.');
       return;
     }
-
     if (selectedTrip == null) {
       showMessage('Please select a trip.');
       return;
     }
-
     if (members.isEmpty) {
       showMessage('This trip has no members.');
       return;
     }
-
-    if (selectedPayer == null) {
+    if (selectedPayerId == null) {
       showMessage('Please select who paid.');
       return;
     }
 
-    if (selectedSplitMethod == 'Custom') {
-      for (final member in members) {
-        final controller = customSplitControllers[member.userId];
+    final splitType = splitMethods[selectedSplitMethod]!;
+    Map<String, int>? customSplits;
 
-        final value = double.tryParse(controller?.text.trim() ?? '');
+    if (splitType == 'selected' && selectedMemberIds.isEmpty) {
+      showMessage('Select at least one person to share this expense.');
+      return;
+    }
 
-        if (value == null || value < 0) {
-          showMessage('Please enter a valid amount for ${member.name}.');
-
+    if (splitType == 'custom') {
+      final target = convertedCents;
+      if (target == null) {
+        showMessage('Waiting for the exchange rate. Please try again in a moment.');
+        return;
+      }
+      customSplits = {};
+      for (final m in members) {
+        final text = customSplitControllers[m.id]?.text ?? '';
+        final cents = text.trim().isEmpty ? 0 : parseToCents(text);
+        if (cents == null || cents < 0) {
+          showMessage('Please enter a valid amount for ${m.name}.');
           return;
         }
+        if (cents > 0) customSplits[m.id] = cents;
       }
-
-      if ((customTotal - amount).abs() > 0.01) {
+      if (customTotalCents != target) {
         showMessage(
-          'Custom split total must equal RM ${amount.toStringAsFixed(2)}.',
+          'Custom split total must equal ${formatMoney(target, baseCurrency)}.',
         );
-
         return;
       }
     }
 
-    final resultExpense = Expense(
-      id: widget.expense?.id,
-      tripId: selectedTrip!.id,
-      paidById: selectedPayer!.userId,
+    final body = ExpenseService.body(
       name: name,
       category: selectedCategory,
-      amount: amount,
-      paidBy: selectedPayer!.name,
-      splitMethod: selectedSplitMethod,
-      participants: members.length,
-      perPerson: selectedSplitMethod == 'Equal' ? equalAmountPerPerson : 0,
-      country: selectedTrip!.destination,
-      tripName: selectedTrip!.tripName,
-      splits: selectedSplitMethod == 'Custom' ? buildCustomSplits() : [],
+      notes: widget.expense?.notes,
+      currency: currency,
+      originalAmountCents: amountCents,
+      paidBy: selectedPayerId!,
+      splitType: splitType,
+      selectedMembers: selectedMemberIds.toList(),
+      customSplits: customSplits,
+      receiptUrl: widget.expense?.receiptUrl,
+      expenseDate: widget.expense?.expenseDate ?? _today(),
     );
 
-    setState(() {
-      isSaving = true;
-    });
-
-    if (!mounted) {
-      return;
+    setState(() => isSaving = true);
+    try {
+      final result = isEditing
+          ? await ExpenseService.updateExpense(selectedTrip!.id, widget.expense!.id, body)
+          : await ExpenseService.addExpense(selectedTrip!.id, body);
+      if (!mounted) return;
+      Navigator.pop(context, result);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => isSaving = false);
+      showMessage(e.message);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => isSaving = false);
+      showMessage('Could not save the expense: $e');
     }
+  }
 
-    Navigator.pop(context, resultExpense);
+  String _today() {
+    final d = DateTime.now();
+    return '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
   }
 
   void showMessage(String message) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 
   IconData getCategoryIcon(String category) {
     switch (category) {
       case 'Lodging':
         return Icons.hotel;
-
       case 'Food':
         return Icons.restaurant;
-
       case 'Transport':
         return Icons.directions_car;
-
       case 'Activities':
         return Icons.local_activity;
-
       default:
         return Icons.shopping_bag;
     }
@@ -338,12 +389,16 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
 
   @override
   void dispose() {
+    _membersSub?.cancel();
     nameController.dispose();
     amountController.dispose();
-    clearCustomControllers();
-
+    for (final c in customSplitControllers.values) {
+      c.dispose();
+    }
     super.dispose();
   }
+
+  // ------------------------------------------------------------ UI
 
   @override
   Widget build(BuildContext context) {
@@ -353,8 +408,8 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
         child: isLoading
             ? const Center(child: CircularProgressIndicator())
             : errorMessage != null
-            ? buildErrorScreen()
-            : buildForm(),
+                ? buildErrorScreen()
+                : buildForm(),
       ),
     );
   }
@@ -368,10 +423,7 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
           children: [
             const Icon(Icons.error_outline, size: 50, color: Colors.redAccent),
             const SizedBox(height: 12),
-            Text(
-              errorMessage ?? 'Something went wrong.',
-              textAlign: TextAlign.center,
-            ),
+            Text(errorMessage ?? 'Something went wrong.', textAlign: TextAlign.center),
             const SizedBox(height: 20),
             ElevatedButton(
               onPressed: () {
@@ -379,7 +431,6 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
                   isLoading = true;
                   errorMessage = null;
                 });
-
                 loadTrips();
               },
               child: const Text('Try Again'),
@@ -400,75 +451,44 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               buildHeader(),
-
               const SizedBox(height: 25),
-
               buildAmountField(),
-
               const SizedBox(height: 20),
-
               buildTitle('What was it for?'),
-
               const SizedBox(height: 8),
-
               buildTextField(
                 controller: nameController,
                 hint: 'e.g. Dinner, Hotel, Transport',
                 icon: Icons.receipt_long,
               ),
-
               const SizedBox(height: 20),
-
               buildTitle('Trip'),
-
               const SizedBox(height: 8),
-
               buildTripDropdown(),
-
               const SizedBox(height: 8),
-
               if (selectedTrip != null)
                 Text(
                   'Destination: ${selectedTrip!.destination}',
                   style: const TextStyle(color: Colors.grey),
                 ),
-
               const SizedBox(height: 20),
-
               buildTitle('Category'),
-
               const SizedBox(height: 10),
-
               buildCategories(),
-
               const SizedBox(height: 20),
-
               buildTitle('Paid by'),
-
               const SizedBox(height: 10),
-
-              isLoadingMembers
-                  ? const Center(child: CircularProgressIndicator())
-                  : buildPayers(),
-
+              buildPayers(),
               const SizedBox(height: 20),
-
               buildTitle('Split method'),
-
               const SizedBox(height: 10),
-
               buildSplitMethods(),
-
               const SizedBox(height: 20),
-
               if (selectedSplitMethod == 'Equal') buildEqualSplit(),
-
+              if (selectedSplitMethod == 'Selected') buildSelectedSplit(),
               if (selectedSplitMethod == 'Custom') buildCustomSplit(),
-
               const SizedBox(height: 25),
-
               buildSaveButton(),
-
               const SizedBox(height: 20),
             ],
           ),
@@ -481,9 +501,7 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
     return Row(
       children: [
         IconButton(
-          onPressed: () {
-            Navigator.pop(context);
-          },
+          onPressed: isSaving ? null : () => Navigator.pop(context),
           icon: const Icon(Icons.arrow_back_ios_new),
         ),
         Text(
@@ -494,68 +512,116 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
     );
   }
 
- Widget buildAmountField() {
-  return Column(
-    children: [
-      const Text(
-        'Amount',
-        style: TextStyle(
-          color: Colors.grey,
+  Widget buildAmountField() {
+    return Column(
+      children: [
+        const Text('Amount', style: TextStyle(color: Colors.grey)),
+        const SizedBox(height: 8),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            // Tap the currency to change it.
+            InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: isSaving ? null : pickCurrency,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      currencyLabel(currency),
+                      style: const TextStyle(fontSize: 38, fontWeight: FontWeight.bold),
+                    ),
+                    const Icon(Icons.arrow_drop_down, size: 28),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            IntrinsicWidth(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 60, maxWidth: 200),
+                child: TextField(
+                  controller: amountController,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 38, fontWeight: FontWeight.bold),
+                  decoration: const InputDecoration(
+                    border: InputBorder.none,
+                    hintText: '0.00',
+                    isDense: true,
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                  onChanged: (_) => setState(() {}),
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (isForeign) ...[
+          const SizedBox(height: 6),
+          buildConversionPreview(),
+        ],
+      ],
+    );
+  }
+
+  // "≈ RM 900.00 (1 JPY = 0.0300 MYR)"
+  Widget buildConversionPreview() {
+    if (isLoadingRate) {
+      return const Text('Getting exchange rate…', style: TextStyle(color: Colors.grey));
+    }
+    if (rateError != null) {
+      return Text(rateError!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.redAccent));
+    }
+    if (rate == null) return const SizedBox.shrink();
+    return Column(
+      children: [
+        Text(
+          '≈ ${formatMoney(convertedCents ?? 0, baseCurrency)} '
+          '(1 $currency = ${rate!.rate.toStringAsFixed(4)} $baseCurrency)',
+          style: const TextStyle(color: Color(0xFF5B5BD6), fontWeight: FontWeight.w600),
+        ),
+        Text(
+          rate!.stale
+              ? 'Live rate unavailable: using the last saved rate (${rate!.date})'
+              : 'Rate date ${rate!.date}',
+          style: TextStyle(color: rate!.stale ? Colors.orange : Colors.grey, fontSize: 12),
+        ),
+      ],
+    );
+  }
+
+  Future<void> pickCurrency() async {
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('Currency paid in', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            ),
+            ...kSupportedCurrencies.map((code) => ListTile(
+                  title: Text(code),
+                  subtitle: code == baseCurrency ? const Text('Trip currency') : null,
+                  trailing: code == currency ? const Icon(Icons.check, color: Color(0xFF5B5BD6)) : null,
+                  onTap: () => Navigator.pop(context, code),
+                )),
+          ],
         ),
       ),
+    );
+    if (picked == null || picked == currency) return;
+    setState(() => currency = picked);
+    _refreshRate();
+  }
 
-      const SizedBox(height: 8),
-
-      Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          const Text(
-            'RM',
-            style: TextStyle(
-              fontSize: 38,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-
-          const SizedBox(width: 10),
-
-          IntrinsicWidth(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                minWidth: 60,
-                maxWidth: 200,
-              ),
-              child: TextField(
-                controller: amountController,
-                keyboardType:
-                    const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 38,
-                  fontWeight: FontWeight.bold,
-                ),
-                decoration: const InputDecoration(
-                  border: InputBorder.none,
-                  hintText: '0.00',
-                  isDense: true,
-                  contentPadding: EdgeInsets.zero,
-                ),
-                onChanged: (_) {
-                  setState(() {});
-                },
-              ),
-            ),
-          ),
-        ],
-      ),
-    ],
-  );
-}
   Widget buildTripDropdown() {
-    return DropdownButtonFormField<int>(
+    return DropdownButtonFormField<String>(
       initialValue: selectedTrip?.id,
       decoration: InputDecoration(
         filled: true,
@@ -565,20 +631,16 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
           borderSide: BorderSide.none,
         ),
       ),
-      items: trips.map((trip) {
-        return DropdownMenuItem<int>(
-          value: trip.id,
-          child: Text(trip.tripName),
-        );
-      }).toList(),
-      onChanged: isLoadingMembers
+      items: trips
+          .map((trip) => DropdownMenuItem<String>(value: trip.id, child: Text(trip.tripName)))
+          .toList(),
+      // An expense cannot move to another trip.
+      onChanged: isEditing || isSaving
           ? null
           : (tripId) {
-              if (tripId == null) {
-                return;
-              }
-
-              loadTripMembers(tripId);
+              if (tripId == null) return;
+              selectedMemberIds.clear();
+              selectTrip(trips.firstWhere((t) => t.id == tripId));
             },
     );
   }
@@ -589,29 +651,19 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
       child: Row(
         children: categories.map((category) {
           final selected = selectedCategory == category;
-
           return GestureDetector(
-            onTap: () {
-              setState(() {
-                selectedCategory = category;
-              });
-            },
+            onTap: () => setState(() => selectedCategory = category),
             child: Container(
               margin: const EdgeInsets.only(right: 10),
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: selected ? const Color(0xFFFFF7E6) : Colors.white,
                 borderRadius: BorderRadius.circular(15),
-                border: Border.all(
-                  color: selected ? Colors.orange : Colors.grey.shade200,
-                ),
+                border: Border.all(color: selected ? Colors.orange : Colors.grey.shade200),
               ),
               child: Column(
                 children: [
-                  Icon(
-                    getCategoryIcon(category),
-                    color: selected ? Colors.orange : Colors.grey,
-                  ),
+                  Icon(getCategoryIcon(category), color: selected ? Colors.orange : Colors.grey),
                   const SizedBox(height: 5),
                   Text(category),
                 ],
@@ -624,26 +676,18 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
   }
 
   Widget buildPayers() {
-    if (members.isEmpty) {
-      return const Text('No members found for this trip.');
-    }
-
+    if (members.isEmpty) return const Text('No members found for this trip.');
     return Wrap(
       spacing: 8,
       runSpacing: 8,
       children: members.map((member) {
-        final selected = selectedPayer?.userId == member.userId;
-
+        final selected = selectedPayerId == member.id;
         return ChoiceChip(
           label: Text(member.name),
           selected: selected,
           selectedColor: const Color(0xFF111827),
           labelStyle: TextStyle(color: selected ? Colors.white : Colors.black),
-          onSelected: (_) {
-            setState(() {
-              selectedPayer = member;
-            });
-          },
+          onSelected: (_) => setState(() => selectedPayerId = member.id),
         );
       }).toList(),
     );
@@ -657,16 +701,11 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
         borderRadius: BorderRadius.circular(14),
       ),
       child: Row(
-        children: splitMethods.map((method) {
+        children: splitMethods.keys.map((method) {
           final selected = selectedSplitMethod == method;
-
           return Expanded(
             child: GestureDetector(
-              onTap: () {
-                setState(() {
-                  selectedSplitMethod = method;
-                });
-              },
+              onTap: () => setState(() => selectedSplitMethod = method),
               child: Container(
                 padding: const EdgeInsets.symmetric(vertical: 12),
                 decoration: BoxDecoration(
@@ -676,11 +715,7 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
                 child: Center(
                   child: Text(
                     method,
-                    style: TextStyle(
-                      fontWeight: selected
-                          ? FontWeight.bold
-                          : FontWeight.normal,
-                    ),
+                    style: TextStyle(fontWeight: selected ? FontWeight.bold : FontWeight.normal),
                   ),
                 ),
               ),
@@ -692,6 +727,7 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
   }
 
   Widget buildEqualSplit() {
+    final shares = previewEqualSplit(convertedCents ?? 0, members);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -699,13 +735,42 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
           'Split equally between ${members.length} members',
           style: const TextStyle(color: Colors.grey),
         ),
-
         const SizedBox(height: 12),
+        ...members.map((m) => buildMemberAmountCard(member: m, cents: shares[m.id] ?? 0)),
+      ],
+    );
+  }
 
-        ...members.map((member) {
-          return buildMemberAmountCard(
-            member: member,
-            amount: equalAmountPerPerson,
+  Widget buildSelectedSplit() {
+    final people = participants;
+    final shares = previewEqualSplit(convertedCents ?? 0, people);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Split equally between ${people.length} selected '
+          '${people.length == 1 ? 'person' : 'people'}',
+          style: const TextStyle(color: Colors.grey),
+        ),
+        const SizedBox(height: 12),
+        ...members.map((m) {
+          final included = selectedMemberIds.contains(m.id);
+          return GestureDetector(
+            onTap: () => setState(() {
+              included ? selectedMemberIds.remove(m.id) : selectedMemberIds.add(m.id);
+            }),
+            child: buildMemberAmountCard(
+              member: m,
+              cents: included ? (shares[m.id] ?? 0) : 0,
+              leading: Checkbox(
+                value: included,
+                activeColor: const Color(0xFF5B5BD6),
+                onChanged: (v) => setState(() {
+                  v == true ? selectedMemberIds.add(m.id) : selectedMemberIds.remove(m.id);
+                }),
+              ),
+              dimmed: !included,
+            ),
           );
         }),
       ],
@@ -713,12 +778,21 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
   }
 
   Widget buildCustomSplit() {
+    final target = convertedCents;
+    final remaining = (target ?? 0) - customTotalCents;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (isForeign)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Text(
+              'Enter each share in ${currencyLabel(baseCurrency)} (the trip currency).',
+              style: const TextStyle(color: Colors.grey),
+            ),
+          ),
         ...members.map((member) {
-          final controller = customSplitControllers[member.userId];
-
+          final controller = customSplitControllers[member.id];
           return Container(
             margin: const EdgeInsets.only(bottom: 10),
             padding: const EdgeInsets.all(12),
@@ -729,50 +803,35 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
             child: Row(
               children: [
                 buildAvatar(member),
-
                 const SizedBox(width: 12),
-
                 Expanded(
-                  child: Text(
-                    member.name,
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
+                  child: Text(member.name, style: const TextStyle(fontWeight: FontWeight.bold)),
                 ),
-
                 SizedBox(
-                  width: 120,
+                  width: 130,
                   child: TextField(
                     controller: controller,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     textAlign: TextAlign.right,
                     decoration: InputDecoration(
-                      prefixText: 'RM ',
+                      prefixText: '${currencyLabel(baseCurrency)} ',
                       hintText: '0.00',
                       filled: true,
                       fillColor: const Color(0xFFF7F9FC),
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 10,
-                      ),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(10),
                         borderSide: BorderSide.none,
                       ),
                     ),
-                    onChanged: (_) {
-                      setState(() {});
-                    },
+                    onChanged: (_) => setState(() {}),
                   ),
                 ),
               ],
             ),
           );
         }),
-
         const SizedBox(height: 10),
-
         Container(
           width: double.infinity,
           padding: const EdgeInsets.all(16),
@@ -782,26 +841,22 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
           ),
           child: Column(
             children: [
-              buildSummaryRow('Expense amount', enteredAmount),
+              buildSummaryRow('Expense amount', target ?? 0),
               const SizedBox(height: 8),
-              buildSummaryRow('Custom total', customTotal),
+              buildSummaryRow('Custom total', customTotalCents),
               const Divider(),
-              buildSummaryRow('Remaining', customRemaining),
+              buildSummaryRow('Remaining', remaining),
             ],
           ),
         ),
-
-        if (customRemaining.abs() > 0.01)
+        if (target != null && remaining != 0)
           Padding(
             padding: const EdgeInsets.only(top: 10),
             child: Text(
-              customRemaining > 0
-                  ? 'RM ${customRemaining.toStringAsFixed(2)} still needs to be assigned.'
-                  : 'Custom amounts exceed the expense by RM ${customRemaining.abs().toStringAsFixed(2)}.',
-              style: const TextStyle(
-                color: Colors.redAccent,
-                fontWeight: FontWeight.w500,
-              ),
+              remaining > 0
+                  ? '${formatMoney(remaining, baseCurrency)} still needs to be assigned.'
+                  : 'Custom amounts exceed the expense by ${formatMoney(-remaining, baseCurrency)}.',
+              style: const TextStyle(color: Colors.redAccent, fontWeight: FontWeight.w500),
             ),
           ),
       ],
@@ -810,45 +865,42 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
 
   Widget buildMemberAmountCard({
     required Member member,
-    required double amount,
+    required int cents,
+    Widget? leading,
+    bool dimmed = false,
   }) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Row(
-        children: [
-          buildAvatar(member),
-
-          const SizedBox(width: 12),
-
-          Expanded(
-            child: Text(
-              member.name,
+    return Opacity(
+      opacity: dimmed ? 0.5 : 1,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Row(
+          children: [
+            ?leading,
+            buildAvatar(member),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(member.name, style: const TextStyle(fontWeight: FontWeight.bold)),
+            ),
+            Text(
+              formatMoney(cents, baseCurrency),
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
-          ),
-
-          Text(
-            'RM ${amount.toStringAsFixed(2)}',
-            style: const TextStyle(fontWeight: FontWeight.bold),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
   Widget buildAvatar(Member member) {
     final name = member.name.trim();
-
     String initials = '?';
-
     if (name.isNotEmpty) {
       final words = name.split(' ');
-
       if (words.length >= 2) {
         initials = '${words.first[0]}${words.last[0]}'.toUpperCase();
       } else {
@@ -857,25 +909,18 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
             : name.substring(0, 1).toUpperCase();
       }
     }
-
     return CircleAvatar(
       backgroundColor: const Color(0xFF5B5BD6),
-      child: Text(
-        initials,
-        style: const TextStyle(color: Colors.white, fontSize: 12),
-      ),
+      child: Text(initials, style: const TextStyle(color: Colors.white, fontSize: 12)),
     );
   }
 
-  Widget buildSummaryRow(String title, double amount) {
+  Widget buildSummaryRow(String title, int cents) {
     return Row(
       children: [
         Text(title, style: const TextStyle(color: Colors.grey)),
         const Spacer(),
-        Text(
-          'RM ${amount.toStringAsFixed(2)}',
-          style: const TextStyle(fontWeight: FontWeight.bold),
-        ),
+        Text(formatMoney(cents, baseCurrency), style: const TextStyle(fontWeight: FontWeight.bold)),
       ],
     );
   }
@@ -887,29 +932,21 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
       child: ElevatedButton.icon(
         style: ElevatedButton.styleFrom(
           backgroundColor: const Color(0xFF22C58B),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-          ),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         ),
         onPressed: isSaving ? null : saveExpense,
         icon: isSaving
             ? const SizedBox(
                 width: 20,
                 height: 20,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: Colors.white,
-                ),
+                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
               )
             : const Icon(Icons.check, color: Colors.white),
         label: Text(
-          isEditing
-              ? 'Save Expense • RM ${enteredAmount.toStringAsFixed(2)}'
-              : 'Add Expense • RM ${enteredAmount.toStringAsFixed(2)}',
-          style: const TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.bold,
-          ),
+          isSaving
+              ? 'Saving…'
+              : '${isEditing ? 'Save Expense' : 'Add Expense'} • ${formatMoney(enteredCents, currency)}',
+          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
         ),
       ),
     );

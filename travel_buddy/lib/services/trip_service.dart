@@ -1,103 +1,118 @@
-import 'dart:convert';
-import 'package:http/http.dart' as http;
+import 'dart:async';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/trip.dart';
-import 'api_config.dart';
+import 'api_client.dart';
+import 'auth_service.dart';
 
+// Trips in Cloud Firestore: trips/{tripId}. Reads are live streams.
 class TripService {
-  // Builds on the shared base URL from ApiConfig, adding the /trips path.
-  static final String baseUrl = '${ApiConfig.baseUrl}/trips';
+  static final FirebaseFirestore _db = FirebaseFirestore.instance;
+  static CollectionReference<Map<String, dynamic>> get _trips => _db.collection('trips');
 
-  // GET /api/trips — returns all trips as a list of Trip objects.
-  static Future<List<Trip>> getTrips() async {
-    final response = await http.get(Uri.parse(baseUrl));
+  static DocumentReference<Map<String, dynamic>> tripRef(String tripId) => _trips.doc(tripId);
 
-    if (response.statusCode == 200) {
-      final List<dynamic> data = jsonDecode(response.body);
-      return data.map((item) => Trip.fromJson(item)).toList();
-    }
-
-    throw Exception('Failed to load trips: ${response.body}');
+  // Trips the signed-in user belongs to, ordered by start date.
+  static Stream<List<Trip>> streamMyTrips() {
+    final uid = AuthService.currentUid;
+    if (uid == null) return Stream.value(const []);
+    return _trips
+        .where('memberIds', arrayContains: uid)
+        .orderBy('startDate')
+        .snapshots()
+        .map((snap) => snap.docs.map(Trip.fromFirestore).toList());
   }
 
-  // GET /api/trips/{id} — returns a single trip.
-  static Future<Trip> getTrip(int id) async {
-    final response = await http.get(Uri.parse('$baseUrl/$id'));
-
-    if (response.statusCode == 200) {
-      return Trip.fromJson(jsonDecode(response.body));
-    }
-
-    throw Exception('Failed to load trip: ${response.body}');
+  // One trip; emits null if it is deleted or the user is removed from it.
+  static Stream<Trip?> streamTrip(String tripId) {
+    return tripRef(tripId)
+        .snapshots()
+        .map<Trip?>((doc) => doc.exists ? Trip.fromFirestore(doc) : null)
+        .transform(StreamTransformer<Trip?, Trip?>.fromHandlers(
+          handleError: (error, stack, sink) {
+            // A removed member loses read access: treat it like a deleted trip.
+            if (error is FirebaseException && error.code == 'permission-denied') {
+              sink.add(null);
+            } else {
+              sink.addError(error, stack);
+            }
+          },
+        ));
   }
 
-  // POST /api/trips — create a new trip.
-  static Future<void> createTrip({
-    required int creatorId,
-    required String tripName,
+  // Creates the trip and the owner's member document in one batch.
+  static Future<String> createTrip({
+    required String name,
     required String destination,
     required String startDate,
     required String endDate,
-    required double budget,
+    required int budgetCents,
+    required String baseCurrency,
     String? description,
     required String cover,
+    String? coverImageUrl,
   }) async {
-    final response = await http.post(
-      Uri.parse(baseUrl),
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({
-        'creator_id': creatorId,
-        'trip_name': tripName,
-        'destination': destination,
-        'start_date': startDate,
-        'end_date': endDate,
-        'budget': budget,
-        'description': description,
-        'cover': cover,
-      }),
-    );
+    final me = await AuthService.getCurrentUser();
+    if (me == null) throw Exception('Please log in again.');
 
-    if (response.statusCode != 201) {
-      throw Exception('Failed to create trip: ${response.body}');
-    }
+    final ref = _trips.doc();
+    final batch = _db.batch();
+    batch.set(ref, {
+      'name': name,
+      'destination': destination,
+      'startDate': startDate,
+      'endDate': endDate,
+      'budgetCents': budgetCents,
+      'baseCurrency': baseCurrency,
+      'description': description ?? '',
+      'cover': cover,
+      'coverImageUrl': coverImageUrl ?? '',
+      'createdBy': me.id,
+      'memberIds': [me.id],
+      'totalSpentCents': 0,
+      'percentUsed': 0,
+      'alert80Sent': false,
+      'alert100Sent': false,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+    batch.set(ref.collection('members').doc(me.id), {
+      'name': me.name,
+      'email': me.email,
+      'role': 'owner',
+      'joinedAt': FieldValue.serverTimestamp(),
+    });
+    await batch.commit();
+    return ref.id;
   }
 
-  // PUT /api/trips/{id} — update an existing trip.
+  // Owner only (enforced by the security rules). The base currency can
+  // only change while nothing has been spent.
   static Future<void> updateTrip({
-    required int id,
-    required String tripName,
+    required String id,
+    required String name,
     required String destination,
     required String startDate,
     required String endDate,
-    required double budget,
+    required int budgetCents,
+    String? baseCurrency,
     String? description,
     required String cover,
-  }) async {
-    final response = await http.put(
-      Uri.parse('$baseUrl/$id'),
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({
-        'trip_name': tripName,
-        'destination': destination,
-        'start_date': startDate,
-        'end_date': endDate,
-        'budget': budget,
-        'description': description,
-        'cover': cover,
-      }),
-    );
-
-    if (response.statusCode != 200) {
-      throw Exception('Failed to update trip: ${response.body}');
-    }
+    String? coverImageUrl,
+  }) {
+    return tripRef(id).update({
+      'name': name,
+      'destination': destination,
+      'startDate': startDate,
+      'endDate': endDate,
+      'budgetCents': budgetCents,
+      'baseCurrency': ?baseCurrency,
+      'description': description ?? '',
+      'cover': cover,
+      'coverImageUrl': ?coverImageUrl,
+    });
   }
 
-  // DELETE /api/trips/{id} — remove a trip (cascades to its expenses,
-  // members, itinerary, and invitations on the backend).
-  static Future<void> deleteTrip(int id) async {
-    final response = await http.delete(Uri.parse('$baseUrl/$id'));
-
-    if (response.statusCode != 200) {
-      throw Exception('Failed to delete trip: ${response.body}');
-    }
-  }
+  // Deletes the trip and everything under it (expenses, itinerary,
+  // members) through the API, since the app cannot delete expenses.
+  static Future<void> deleteTrip(String id) => ApiClient.delete('/api/trips/$id');
 }
