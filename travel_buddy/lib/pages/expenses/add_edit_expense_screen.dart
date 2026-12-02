@@ -10,6 +10,7 @@ import '../../services/currency_service.dart';
 import '../../services/expense_service.dart';
 import '../../services/member_service.dart';
 import '../../services/trip_service.dart';
+import '../../services/upload_service.dart';
 import '../../utils/money.dart';
 
 // Add or edit an expense. Saving goes through the Travel Buddy API, which
@@ -67,6 +68,10 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
   String? rateError;
   int _rateRequest = 0;
 
+  // Optional receipt photo (Cloudinary).
+  String? receiptUrl;
+  bool isUploadingReceipt = false;
+
   bool isLoading = true;
   bool isSaving = false;
   String? errorMessage;
@@ -88,6 +93,7 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
       currency = e.currency;
       selectedPayerId = e.paidBy;
       if (e.splitType == 'selected') selectedMemberIds.addAll(e.splits.keys);
+      receiptUrl = e.receiptUrl;
     }
 
     loadTrips();
@@ -341,7 +347,7 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
       splitType: splitType,
       selectedMembers: selectedMemberIds.toList(),
       customSplits: customSplits,
-      receiptUrl: widget.expense?.receiptUrl,
+      receiptUrl: receiptUrl ?? '',
       expenseDate: widget.expense?.expenseDate ?? _today(),
     );
 
@@ -487,6 +493,10 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
               if (selectedSplitMethod == 'Equal') buildEqualSplit(),
               if (selectedSplitMethod == 'Selected') buildSelectedSplit(),
               if (selectedSplitMethod == 'Custom') buildCustomSplit(),
+              const SizedBox(height: 20),
+              buildTitle('Receipt (optional)'),
+              const SizedBox(height: 10),
+              buildReceipt(),
               const SizedBox(height: 25),
               buildSaveButton(),
               const SizedBox(height: 20),
@@ -934,7 +944,7 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
           backgroundColor: const Color(0xFF22C58B),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         ),
-        onPressed: isSaving ? null : saveExpense,
+        onPressed: isSaving || isUploadingReceipt ? null : saveExpense,
         icon: isSaving
             ? const SizedBox(
                 width: 20,
@@ -949,6 +959,61 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
           style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
         ),
       ),
+    );
+  }
+
+  Future<void> addReceipt() async {
+    final file = await UploadService.pickImage();
+    if (file == null) return;
+    setState(() => isUploadingReceipt = true);
+    try {
+      final url = await UploadService.uploadImage(file, folder: 'receipts');
+      if (!mounted) return;
+      setState(() => receiptUrl = url);
+    } catch (e) {
+      if (!mounted) return;
+      showMessage('$e');
+    } finally {
+      if (mounted) setState(() => isUploadingReceipt = false);
+    }
+  }
+
+  Widget buildReceipt() {
+    if (isUploadingReceipt) {
+      return const Padding(
+        padding: EdgeInsets.all(12),
+        child: Row(
+          children: [
+            SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+            SizedBox(width: 10),
+            Text('Uploading receipt…'),
+          ],
+        ),
+      );
+    }
+    if (receiptUrl == null || receiptUrl!.isEmpty) {
+      return OutlinedButton.icon(
+        onPressed: isSaving ? null : addReceipt,
+        icon: const Icon(Icons.receipt_long),
+        label: const Text('Add receipt photo'),
+        style: OutlinedButton.styleFrom(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+      );
+    }
+    return Row(
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: Image.network(receiptUrl!, width: 64, height: 64, fit: BoxFit.cover),
+        ),
+        const SizedBox(width: 12),
+        const Expanded(child: Text('Receipt attached')),
+        TextButton(
+          onPressed: isSaving ? null : () => setState(() => receiptUrl = null),
+          child: const Text('Remove'),
+        ),
+      ],
     );
   }
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../models/user.dart';
 import '../../services/auth_service.dart';
+import '../../services/upload_service.dart';
 import '../../utils/avatars.dart';
 
 class ProfilePage extends StatefulWidget {
@@ -17,6 +18,8 @@ class _ProfilePageState extends State<ProfilePage> {
   bool _isSaving = false;
   String? _errorMessage;
   int _selectedAvatarId = 0;
+  String? _avatarUrl; // uploaded photo; null = preset avatar
+  bool _isUploading = false;
 
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
@@ -40,6 +43,7 @@ class _ProfilePageState extends State<ProfilePage> {
       _nameController.text = user?.name ?? '';
       _phoneController.text = user?.phone ?? '';
       _selectedAvatarId = user?.avatarId ?? 0;
+      _avatarUrl = user?.avatarUrl;
       _isLoading = false;
     });
   }
@@ -55,6 +59,7 @@ class _ProfilePageState extends State<ProfilePage> {
         name: _nameController.text.trim(),
         phone: _phoneController.text.trim(),
         avatarId: _selectedAvatarId,
+        avatarUrl: _avatarUrl ?? '',
       );
       setState(() {
         _user = updated;
@@ -128,12 +133,19 @@ class _ProfilePageState extends State<ProfilePage> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('Cancel'),
-                  ),
+                Row(
+                  children: [
+                    TextButton.icon(
+                      onPressed: () => Navigator.pop(context, -1),
+                      icon: const Icon(Icons.add_a_photo_outlined),
+                      label: const Text('Upload photo'),
+                    ),
+                    const Spacer(),
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('Cancel'),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -142,9 +154,39 @@ class _ProfilePageState extends State<ProfilePage> {
       },
     );
 
-    if (picked != null) {
-      setState(() => _selectedAvatarId = picked);
+    if (picked == -1) {
+      await _uploadAvatar();
+    } else if (picked != null) {
+      setState(() {
+        _selectedAvatarId = picked;
+        _avatarUrl = null;
+      });
     }
+  }
+
+  Future<void> _uploadAvatar() async {
+    final file = await UploadService.pickImage();
+    if (file == null) return;
+    setState(() => _isUploading = true);
+    try {
+      final url = await UploadService.uploadImage(file, folder: 'avatars');
+      if (!mounted) return;
+      setState(() {
+        _avatarUrl = url;
+        _selectedAvatarId = 0;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    } finally {
+      if (mounted) setState(() => _isUploading = false);
+    }
+  }
+
+  ImageProvider? get _avatarImage {
+    if (_avatarUrl != null) return NetworkImage(_avatarUrl!);
+    final path = Avatars.pathFor(_selectedAvatarId);
+    return path != null ? AssetImage(path) : null;
   }
 
   Future<void> _confirmLogout() async {
@@ -208,11 +250,10 @@ class _ProfilePageState extends State<ProfilePage> {
                     CircleAvatar(
                       radius: 44,
                       backgroundColor: const Color(0xFF5B5BD6),
-                      backgroundImage:
-                      Avatars.pathFor(_selectedAvatarId) != null
-                          ? AssetImage(Avatars.pathFor(_selectedAvatarId)!)
-                          : null,
-                      child: Avatars.pathFor(_selectedAvatarId) == null
+                      backgroundImage: _avatarImage,
+                      child: _isUploading
+                          ? const CircularProgressIndicator(color: Colors.white)
+                          : _avatarImage == null
                           ? Text(
                         _user!.name.isNotEmpty
                             ? _user!.name[0].toUpperCase()
@@ -283,7 +324,7 @@ class _ProfilePageState extends State<ProfilePage> {
 
             if (_isEditing) ...[
               ElevatedButton(
-                onPressed: _isSaving ? null : _saveProfile,
+                onPressed: _isSaving || _isUploading ? null : _saveProfile,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF5B5BD6),
                   padding: const EdgeInsets.symmetric(vertical: 16),
@@ -318,6 +359,7 @@ class _ProfilePageState extends State<ProfilePage> {
                     _nameController.text = _user!.name;
                     _phoneController.text = _user!.phone ?? '';
                     _selectedAvatarId = _user!.avatarId;
+                    _avatarUrl = _user!.avatarUrl;
                   });
                 },
                 child: const Text('Cancel'),

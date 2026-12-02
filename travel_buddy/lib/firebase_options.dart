@@ -54,10 +54,10 @@ class DefaultFirebaseOptions {
 
   static const FirebaseOptions ios = FirebaseOptions(
     apiKey: 'AIzaSyDZPYRUebqWJHKnvYlaMqrHC2SJWNK9i4M',
-    appId: '1:352309897240:ios:8f7fc2eb1642d5c96ffb6d',
+    appId: '1:352309897240:ios:a408d9c3116c61fb6ffb6d',
     messagingSenderId: '352309897240',
     projectId: 'travel-buddy-b4da3',
     storageBucket: 'travel-buddy-b4da3.firebasestorage.app',
-    iosBundleId: 'com.travelbuddy.app',
+    iosBundleId: 'com.itt626.travelbuddy.raja2026',
   );
 }

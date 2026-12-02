@@ -9,7 +9,7 @@
 	<key>PLIST_VERSION</key>
 	<string>1</string>
 	<key>BUNDLE_ID</key>
-	<string>com.travelbuddy.app</string>
+	<string>com.itt626.travelbuddy.raja2026</string>
 	<key>PROJECT_ID</key>
 	<string>travel-buddy-b4da3</string>
 	<key>STORAGE_BUCKET</key>
@@ -25,6 +25,6 @@
 	<key>IS_SIGNIN_ENABLED</key>
 	<true></true>
 	<key>GOOGLE_APP_ID</key>
-	<string>1:352309897240:ios:8f7fc2eb1642d5c96ffb6d</string>
+	<string>1:352309897240:ios:a408d9c3116c61fb6ffb6d</string>
 </dict>
 </plist>

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../models/trip.dart';
 import '../../services/trip_service.dart';
+import '../../services/upload_service.dart';
 import '../../utils/money.dart';
 import '../../utils/trip_covers.dart';
 
@@ -23,6 +24,8 @@ class _CreateTripPageState extends State<CreateTripPage> {
   late DateTime _endDate;
   String _selectedCover = 'sunset';
   String _baseCurrency = 'MYR';
+  String? _coverImageUrl; // uploaded photo (Cloudinary); null = use preset
+  bool _isUploading = false;
   bool _isSaving = false;
 
   // The base currency is locked once money has been spent (spec section 9).
@@ -44,6 +47,7 @@ class _CreateTripPageState extends State<CreateTripPage> {
       _notesController.text = t.description ?? '';
       _selectedCover = t.cover;
       _baseCurrency = t.baseCurrency;
+      _coverImageUrl = t.coverImageUrl;
 
       final start = DateTime.tryParse(t.startDate ?? '');
       if (start != null) _startDate = start;
@@ -128,6 +132,7 @@ class _CreateTripPageState extends State<CreateTripPage> {
           baseCurrency: _baseCurrency,
           description: notes.isEmpty ? null : notes,
           cover: _selectedCover,
+          coverImageUrl: _coverImageUrl,
         );
       } else {
         // EDIT mode
@@ -141,6 +146,7 @@ class _CreateTripPageState extends State<CreateTripPage> {
           baseCurrency: _currencyLocked ? null : _baseCurrency,
           description: notes.isEmpty ? null : notes,
           cover: _selectedCover,
+          coverImageUrl: _coverImageUrl ?? '',
         );
       }
       if (!mounted) return;
@@ -286,7 +292,7 @@ class _CreateTripPageState extends State<CreateTripPage> {
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(
-                onPressed: _isSaving ? null : _save,
+                onPressed: _isSaving || _isUploading ? null : _save,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF5B5BD6),
                   padding: const EdgeInsets.symmetric(vertical: 16),
@@ -324,10 +330,15 @@ class _CreateTripPageState extends State<CreateTripPage> {
       height: 110, // a bit taller to fit the label
       child: ListView(
         scrollDirection: Axis.horizontal,
-        children: TripCovers.options.map((cover) {
-          final selected = cover == _selectedCover;
+        children: [
+          _buildUploadTile(),
+          ...TripCovers.options.map((cover) {
+          final selected = _coverImageUrl == null && cover == _selectedCover;
           return GestureDetector(
-            onTap: () => setState(() => _selectedCover = cover),
+            onTap: () => setState(() {
+              _selectedCover = cover;
+              _coverImageUrl = null;
+            }),
             child:
                 // The image swatch
                 ClipRRect(
@@ -353,7 +364,59 @@ class _CreateTripPageState extends State<CreateTripPage> {
                   ),
                 ),
           );
-        }).toList(),
+        }),
+        ],
+      ),
+    );
+  }
+
+  // Picks a photo and uploads it to Cloudinary (signed by the API).
+  Future<void> _uploadCover() async {
+    final file = await UploadService.pickImage();
+    if (file == null) return;
+    setState(() => _isUploading = true);
+    try {
+      final url = await UploadService.uploadImage(file, folder: 'covers');
+      if (!mounted) return;
+      setState(() => _coverImageUrl = url);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    } finally {
+      if (mounted) setState(() => _isUploading = false);
+    }
+  }
+
+  Widget _buildUploadTile() {
+    final hasPhoto = _coverImageUrl != null;
+    return GestureDetector(
+      onTap: _isUploading ? null : _uploadCover,
+      child: Container(
+        width: 110,
+        margin: const EdgeInsets.only(right: 8),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: hasPhoto ? const Color(0xFF5B5BD6) : const Color(0xFFE0E3EB),
+            width: hasPhoto ? 3 : 1,
+          ),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(11),
+          child: _isUploading
+              ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
+              : hasPhoto
+                  ? Image.network(_coverImageUrl!, fit: BoxFit.cover, height: 110)
+                  : const Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.add_a_photo_outlined, color: Color(0xFF5B5BD6)),
+                        SizedBox(height: 6),
+                        Text('Upload photo', style: TextStyle(fontSize: 12)),
+                      ],
+                    ),
+        ),
       ),
     );
   }

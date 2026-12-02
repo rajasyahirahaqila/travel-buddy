@@ -380,6 +380,7 @@ describe('currency, uploads and trip delete', () => {
       signature: cloudinary.utils.api_sign_request({ folder: 'travel_buddy/receipts', timestamp }, 'test-secret'),
     });
     expect(JSON.stringify(res.body)).not.toContain('test-secret');
+    expect((await as('maya').get('/api/upload-signature?folder=avatars')).body.folder).toBe('travel_buddy/avatars');
     expect((await as('maya').get('/api/upload-signature?folder=other')).status).toBe(400);
   });
 

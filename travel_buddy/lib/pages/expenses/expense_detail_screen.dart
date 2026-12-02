@@ -120,6 +120,34 @@ class ExpenseDetailScreen extends StatelessWidget {
                     (e) => detailRow(nameOf(e.key), formatMoney(e.value, base)),
                   ),
                   if (expense.notes.isNotEmpty) detailRow('Notes', expense.notes),
+                  if (expense.receiptUrl != null) ...[
+                    const SizedBox(height: 8),
+                    const Text('Receipt', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                    const SizedBox(height: 8),
+                    GestureDetector(
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => Scaffold(
+                            backgroundColor: Colors.black,
+                            appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Colors.white),
+                            body: Center(
+                              child: InteractiveViewer(child: Image.network(expense.receiptUrl!)),
+                            ),
+                          ),
+                        ),
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(16),
+                        child: Image.network(
+                          expense.receiptUrl!,
+                          height: 180,
+                          width: double.infinity,
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 24),
                   if (canChange) ...[
                     SizedBox(

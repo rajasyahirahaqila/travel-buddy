@@ -139,13 +139,17 @@ class _HomePageState extends State<HomePage> {
 
   Widget _buildGreeting() {
     final avatarPath = Avatars.pathFor(_user?.avatarId ?? 0);
+    final avatarUrl = _user?.avatarUrl;
+    final ImageProvider? avatarImage = avatarUrl != null
+        ? NetworkImage(avatarUrl)
+        : (avatarPath != null ? AssetImage(avatarPath) : null);
     return Row(
       children: [
         CircleAvatar(
           radius: 24,
           backgroundColor: const Color(0xFF5B5BD6),
-          backgroundImage: avatarPath != null ? AssetImage(avatarPath) : null,
-          child: avatarPath == null
+          backgroundImage: avatarImage,
+          child: avatarImage == null
               ? Text(
             (_user?.name.isNotEmpty ?? false)
                 ? _user!.name[0].toUpperCase()

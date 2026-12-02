@@ -11,6 +11,7 @@ import '../../widgets/trip_cover_image.dart';
 import '../expenses/expense_screen.dart';
 import '../itinerary/itinerary_page.dart';
 import '../members/members_page.dart';
+import '../settle/settle_up_page.dart';
 import 'create_trip_page.dart';
 
 class TripPage extends StatefulWidget {
@@ -202,6 +203,24 @@ class _TripPageState extends State<TripPage> {
                       builder: (context) {
                         return MembersPage(tripId: trip!.id, ownerId: trip!.createdBy);
                       },
+                    ),
+                  );
+                },
+              ),
+
+              const SizedBox(height: 12),
+
+              _navCard(
+                icon: Icons.handshake_outlined,
+                iconBg: const Color(0xFFFDECEC),
+                iconColor: const Color(0xFFE5484D),
+                title: 'Settle Up',
+                subtitle: 'Who owes whom',
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => SettleUpPage(tripId: trip!.id, tripName: trip!.name),
                     ),
                   );
                 },

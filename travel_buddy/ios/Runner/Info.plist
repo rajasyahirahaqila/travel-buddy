@@ -26,6 +26,17 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSCameraUsageDescription</key>
+	<string>Travel Buddy uses the camera to take photos of receipts and trip covers.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Travel Buddy connects to the Travel Buddy server on your local network during development.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Travel Buddy uses your photos for trip covers, receipts and your profile picture.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 
 //cover for trips
 class TripCovers {

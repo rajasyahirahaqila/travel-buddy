@@ -60,9 +60,9 @@ integer cents.
 | POST | `/api/invitations/:token/accept` | invitee |
 | POST | `/api/invitations/:token/decline` | invitee |
 | GET | `/api/currency/rate?from=JPY&to=MYR&date=YYYY-MM-DD` | any user |
-| GET | `/api/upload-signature?folder=covers\|receipts` | any user |
+| GET | `/api/upload-signature?folder=covers\|receipts\|avatars` | any user |
 
-`DELETE /api/trips/:tripId` and `/decline` go beyond the change spec. The
+`DELETE /api/trips/:tripId`, `/decline` and the `avatars` upload folder go beyond the change spec. The
 Firestore rules stop the app from deleting expenses, and the Alerts screen
 already had a Decline button.
 

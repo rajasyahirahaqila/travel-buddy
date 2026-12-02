@@ -1,10 +1,11 @@
-// GET /api/upload-signature?folder=covers|receipts
+// GET /api/upload-signature?folder=covers|receipts|avatars
 // Signs a Cloudinary upload so the app never holds the API secret.
 import { Router } from 'express';
 import { v2 as cloudinary } from 'cloudinary';
 import { ApiError, badRequest } from '../errors.js';
 
-const ALLOWED_FOLDERS = ['covers', 'receipts'];
+// 'avatars' is an addition to the spec for profile photos.
+const ALLOWED_FOLDERS = ['covers', 'receipts', 'avatars'];
 
 export function uploadsRouter({ cloudinaryConfig, now = () => new Date() }) {
   const router = Router();
