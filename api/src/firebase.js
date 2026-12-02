@@ -2,6 +2,8 @@
 // On Render it holds the whole service account JSON on one line. Locally it
 // may instead be a path to the downloaded JSON file (kept out of git).
 import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { initializeApp, cert, getApps } from 'firebase-admin/app';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
@@ -13,8 +15,10 @@ function loadServiceAccount() {
       'FIREBASE_SERVICE_ACCOUNT is not set. Put the service account JSON (or a path to it) in api/.env.',
     );
   }
-  const text = raw.trim().startsWith('{') ? raw : fs.readFileSync(raw.trim(), 'utf8');
-  return JSON.parse(text);
+  if (raw.trim().startsWith('{')) return JSON.parse(raw);
+  // A relative path is taken from the api/ folder, wherever the command runs.
+  const apiDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  return JSON.parse(fs.readFileSync(path.resolve(apiDir, raw.trim()), 'utf8'));
 }
 
 export function initFirebase() {
